@@ -255,7 +255,18 @@ function get_country_data() {
 function exponentialDecay($A, $k, $t) {
     return $A * exp(-$k * $t);
 }
-// End Codys Exponential Decay Function 
+
+// Linear Decay Algorithm
+
+function linearDecay($t2, $initialCost, $startQuantity) {
+    return max(
+        0, $initialCost * (100 - $t2) / 99
+    );
+}
+
+
+
+// End Codys Exponential Decay Function
 
 
 // AJAX handler for file uploads
@@ -359,6 +370,10 @@ function calculate_product_price($product_id, $width, $length, $qty, $discount_r
     }
 
     $cost_per_part = floatval(get_field('buy_cost', $product_id));
+
+    error_log("COST PER PART");
+    error_log($cost_per_part);
+
     $cost_per_cm2 = floatval(get_field('cost_per_cm', $product_id));
     if(get_field('sheets_gpm', $product_id)){
         $sheets_gpm = floatval(get_field('sheets_gpm', $product_id));
@@ -420,14 +435,25 @@ function calculate_product_price($product_id, $width, $length, $qty, $discount_r
 
 
     // Codys algorith
-    $A = 0.68;      // Maximum Cost Factor possible
-    $k = 0.0018;    // Decay Rate
+    $A = 0.68;       // Maximum Cost Factor possible
+    $k = 0.0018;     // Decay Rate
     $t = $totalSqMm; // mm2 of part
+
     $costFactorResult = exponentialDecay($A, $k, $t);
+
+    
+    $initialCost = 5;       // Maximum Cost Factor possible
+    $startQuantity = 1;   // Decay Rate
+    $t2 = $qty;      // mm2 of part
+
+    $setupCost = linearDecay($t2, $initialCost, $startQuantity);
+
+    
+    
     // End Codys algorith
 
-
-    $finalPppOnAva = $ppp + $costFactorResult;
+    //$finalPppOnAva = $ppp + $costFactorResult;
+    $finalPppOnAva = $ppp + $costFactorResult + $setupCost;
 
     
     if($shape_type ==="stock-sheets"){
@@ -458,6 +484,8 @@ function calculate_product_price($product_id, $width, $length, $qty, $discount_r
     //$total_price = $adjustedPrice * $qty;
     /* AH rolls fix 9.12.2025 */
 
+    error_log("RETURNED TOTAL PRICE: ");
+    error_log($total_price);
 
     return round($total_price, 2);
 }
@@ -735,11 +763,11 @@ function custom_price_input_fields_prefill() {
         </div>
         <div id="choose_inches_radius" class="product-page__input-wrap unstyled centered" style="width: 100%;">
             <input type="checkbox" id="use_inches_radius" class="styled-checkbox" name="conversion_factor_radius" value="25.4">
-            <label for="use_inches_radius">Choose Inches (Radius)</label>
+            <label for="use_inches_radius">Choose Inches (Diameter)</label>
         </div>
 
-        <label id="cont_radius_inches" class="product-page__input-wrap-radius">Radius (INCHES): <input class="product-page__input" type="number" id="input_radius_inches" name="custom_radius_inches" min="0.01" step="any"></label> 
-        <label class="product-page__input-wrap-radius">Radius (MM): <input class="product-page__input" type="number" id="input_radius" name="custom_radius" min="0.01" step="any"></label>
+        <label id="cont_radius_inches" class="product-page__input-wrap-radius">Diameter (INCHES): <input class="product-page__input" type="number" id="input_radius_inches" name="custom_radius_inches" min="0.01" step="any"></label> 
+        <label class="product-page__input-wrap-radius">Diameter (MM): <input class="product-page__input" type="number" id="input_radius" name="custom_radius" min="0.01" step="any"></label>
 
         <label id="cont_width_inches" class="product-page__input-wrap">Width (INCHES): <input class="product-page__input" type="number" id="input_width_inches" name="custom_width_inches" min="0.01" step="any"></label>
         <label id="cont_length_inches" class="product-page__input-wrap">Length (INCHES): <input class="product-page__input" type="number" id="input_length_inches" name="custom_length_inches" min="0.01" step="any"></label>
@@ -850,6 +878,7 @@ function custom_price_input_fields_prefill() {
         // display the is shipment button -  if the user has a credit account
         if ( is_user_logged_in() && $allow_credit && !is_admin() ) {
                 $post_id = get_the_ID();
+                $sold_as_roll_length = '';
                 $sold_as_roll_length_value = get_field('sold_as_roll_length', $post_id);
                 if (!empty($sold_as_roll_length_value)) {
                     $sold_as_roll_length = $sold_as_roll_length_value;
@@ -1235,8 +1264,9 @@ function calculate_secure_price() {
 
     $per_part_price = $total_price / $qty;
     */
-
-
+    
+    error_log("Dicount Rate: ");
+    error_log($discount_rate);
 
 
     // SEND DATA TO algorith-core-functionality.js
@@ -2301,9 +2331,6 @@ function add_custom_price_cart_item_data_secure($cart_item_data, $product_id) {
             );
 
         }
-
-        error_log("Despatch Notes");
-        error_log($despatch_notes);
         
 
         $cart_item_data['custom_inputs'] = array_merge($cart_item_data['custom_inputs'], [
@@ -2537,7 +2564,7 @@ function add_custom_price_cart_item_data_secure($cart_item_data, $product_id) {
                 $disc = 0.015;       // 48Hrs
             } elseif ($calendar_days <= 6) {
                 $disc = 0.02;        // 5 Days
-            } elseif ($calendar_days <= 12) {
+            } elseif ($calendar_days <= 11) {
                 $disc = 0.025;       // 7 Days
             } elseif ($calendar_days <= 13) {
                 $disc = 0.03;        // 12 Days
@@ -2915,6 +2942,9 @@ function add_custom_price_cart_item_data_secure($cart_item_data, $product_id) {
     error_log("Despatch Notes Display:");
     error_log($despatch_notes);
 
+    error_log("Despatch String");
+    error_log($despatch_string);
+
 
 
     $cart_item_data['custom_inputs'] = array_merge($cart_item_data['custom_inputs'], [
@@ -3028,11 +3058,15 @@ function init_custom_shipping_method() {
                 foreach ($cart->get_cart() as $cart_item) {
                     $product_id = $cart_item['product_id'];
                     
-                    // Check ACF field - if checked, skip surcharge for this product
+                    // Check ACF field (Disable Oversize Surcharge For This Product) - if checked, skip surcharge for this product
                     $disable_oversize_surcharge = get_field('disable_oversize_surcharge', $product_id);
                     if ($disable_oversize_surcharge) {
                         continue;
                     }
+
+                    // Check ACF field (Disable Oversize Surcharge For Parts) - if checked, apply additional logic
+                    $oversize_surcharge_parts = get_field('disable_oversize_surcharge_parts', $product_id);
+                    error_log("Oversize Surcharge Parts:" . $oversize_surcharge_parts);
 
                     // Get dimensions - support both normal carts and restored carts
                     $width = 0;
@@ -3050,10 +3084,25 @@ function init_custom_shipping_method() {
                         $final_shipment_count = floatval($cart_item['cart_metadata']['shipments_count'] ?? $cart_item['cart_metadata']['shipments_count'] ?? 1);
                     }
 
-                    if ($width >= 1000 || $length >= 1000) {
-                        $oversize_surcharge += 30 * $final_shipment_count;
-                        error_log("Oversize Surcharge: " . $oversize_surcharge);
+                    if ($oversize_surcharge_parts) {
+                        error_log("Oversize Surcharge Parts is triggered:" . $oversize_surcharge_parts);
+                        If (($width < 955 && $length >= 1000) || ($width >= 1000 || $length < 955)) {
+                            error_log("Special case surcharge is triggered");
+                            $oversize_surcharge = 0;
+                        } else {
+                            if ($width >= 1000 || $length >= 1000) {
+                                $oversize_surcharge += 30 * $final_shipment_count;
+                                error_log("Oversize Surcharge (1): " . $oversize_surcharge);
+                            }
+                        }
+                    } else {
+                        if ($width >= 1000 || $length >= 1000) {
+                            $oversize_surcharge += 30 * $final_shipment_count;
+                            error_log("Oversize Surcharge (2): " . $oversize_surcharge);
+                        }
                     }
+
+
                 }
                 // END OVERSIZE SURCHARGE LOGIC 
 

@@ -25,18 +25,6 @@ function custom_job_title_form_field($field, $key, $args, $value) {
 
 // Add PO/Order Ref. No. field at the top of billing form
 
-
-/*
-function custom_add_po_order_ref_field_top($checkout) {
-    woocommerce_form_field('po_order_ref_no', array(
-        'type'          => 'text',
-        'class'         => array('form-row-wide'),
-        'label'         => __('Your PO/Order Ref. No.'),
-        'placeholder'   => __('Please enter a unique order reference'),
-        'required'      => true,
-    ), $checkout->get_value('po_order_ref_no'));
-}
-*/
 add_action('woocommerce_before_checkout_billing_form', 'custom_add_po_order_ref_field_top');
 
 function custom_add_po_order_ref_field_top($checkout) {
@@ -207,36 +195,33 @@ function custom_display_fields_on_thankyou($order) {
 
 // Add custom fields to WooCommerce emails (both admin and customer)
 add_action('woocommerce_email_before_order_table', 'custom_display_fields_in_emails', 10, 4);
+
 function custom_display_fields_in_emails($order, $sent_to_admin, $plain_text, $email) {
-    // Get the values from order meta
+
     $po_ref = get_post_meta($order->get_id(), '_po_order_ref_no', true);
     $vat_no = get_post_meta($order->get_id(), '_vat_tax_no', true);
-    //$job_title = get_post_meta($order->get_id(), '_billing_job_title', true);
 
     if ($plain_text) {
-        // Plain text version (already PO first)
+
         if ($po_ref) {
             echo "\nPO/Order Ref. No.: " . $po_ref;
         }
         if ($vat_no) {
             echo "\nVAT / TAX No.: " . $vat_no;
         }
-        // if ($job_title) {
-        //     echo "\nJob Title: " . $job_title;
-        // }
+
     } else {
-        // HTML version - now PO first for consistency
+
         if ($po_ref) {
             echo '<h2 style="font-size: 20px; line-height: 22px; font-weight: bold; margin: 0 0 18px; text-align: left; color: #ef9003; margin: 0;"><strong>Customer PO:</strong> ' . esc_html($po_ref) . '</h2>';
         }
         if ($vat_no) {
             echo '<h2 style="font-size: 20px; line-height: 22px; font-weight: bold; margin: 0 0 18px; text-align: left; color: #ef9003; margin: 0;"><strong>VAT/TAX No.:</strong> ' . esc_html($vat_no) . '</h2>';
         }
-        // if ($job_title) {
-        //     echo '<h2 style="font-size: 20px; line-height: 22px; font-weight: bold; margin: 0 0 18px; text-align: left; color: #ef9003; margin: 0;"><strong>Job Title:</strong> ' . esc_html($job_title) . '</h2>';
-        // }
+
     }
 }
+
 
 
 // Display Job Title after the order table in emails

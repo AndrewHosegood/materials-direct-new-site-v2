@@ -21,6 +21,24 @@ function register_calendar() {
     );
 
     add_submenu_page(
+        'custompage',
+        'View Options',
+        'View Options',
+        'manage_woocommerce',
+        'view_options',
+        'view_options_content'
+    );
+
+    add_submenu_page(
+        'custompage',
+        'View Superadmin',
+        'View Superadmin',
+        'manage_woocommerce',
+        'view_superadmin',
+        'view_superadmin_content'
+    );
+
+    add_submenu_page(
         null,
         'Shipment Details',
         'Shipment Details',
@@ -31,6 +49,8 @@ function register_calendar() {
 }
 
 add_action('admin_menu', 'register_calendar');
+
+
 
 function _calendar(){ 
   

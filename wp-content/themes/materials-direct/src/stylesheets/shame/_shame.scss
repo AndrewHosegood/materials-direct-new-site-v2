@@ -233,7 +233,11 @@
      width: 245px !important;
 }
 .woof_products_top_panel li {
-    margin-bottom: 0.5rem !important;
+    //margin-bottom: 0.5rem !important;
+    margin: 0 2px 5px 3px !important;
+}
+.woof_products_top_panel_ul li:nth-child(1) {
+    padding-left: 5px;
 }
 /* shop/category filter */
 
@@ -259,43 +263,49 @@
 }
 
 .footer {
-        &__iso-logo {
+    &__iso-logo {
         width: auto;
         max-width: 33% !important;
-        height: 74px !important;
+        height: 73px !important;
         @include breakpoints.laptop {
-            max-width: 33% !important;
-            height: 75px !important;
+            max-width: 30% !important;
+            height: 67px !important;
         }
         @include breakpoints.desktop {
-            max-width: 33% !important;
-            height: 83px !important;
+            max-width: 30% !important;
+            height: 75px !important;
         }
     }
     &__cyber-logo {
         width: auto;
-        max-width: 26% !important;
-        height: 69px !important;
+        max-width: 23% !important;
+        height: 70px !important;
         @include breakpoints.laptop {
-            max-width: 26% !important;
-            height: 70px !important;
+            max-width: 23% !important;
+            height: 62px !important;
         }
         @include breakpoints.desktop {
-            max-width: 26% !important;
-            height: 78px !important;
+            max-width: 23% !important;
+            height: 70px !important;
         }
     }
     &__joscar-logo {
         width: auto;
-        height: 66px !important;
-        max-width: 36% !important;
+        height: 70px !important;
+        max-width: 33% !important;
         @include breakpoints.laptop {
-            height: 67px !important;
-            max-width: 36% !important;
+            height: 62px !important;
+            max-width: 33% !important;
         }
         @include breakpoints.desktop {
-            height: 75px !important;
-            max-width: 36% !important;
+            height: 70px !important;
+            max-width: 33% !important;
         }
+    }
+    &__go-green {
+        max-width: 80%;
+        margin-left: 0;
+        margin-right: auto;
+        margin-top: 1.5rem;
     }
 }

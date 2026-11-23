@@ -200,6 +200,104 @@ function materials_direct_scripts() {
 }
 add_action( 'wp_enqueue_scripts', 'materials_direct_scripts', 20 );
 
+
+
+/**
+ * Enqueue Font Awesome, custom admin CSS and JavaScript.
+ *
+ * Only load these assets on the three specified admin pages.
+ */
+function materials_direct_admin_assets( $hook_suffix ) {
+
+    // Admin pages permitted to load these assets.
+    $allowed_pages = array(
+        'admin_page_shipment_details',
+        'calendar_page_view_admin',
+		'calendar_page_view_options',
+        'toplevel_page_custompage',
+		'calendar_page_view_superadmin',
+    );
+
+    // Stop if this is not one of our custom admin pages.
+    if ( ! in_array( $hook_suffix, $allowed_pages, true ) ) {
+        return;
+    }
+
+    /*
+     * Font Awesome 6.6.0
+     */
+    wp_enqueue_style(
+        'font-awesome-admin',
+        'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css',
+        array(),
+        '6.6.0'
+    );
+
+    /*
+     * Custom admin CSS.
+     */
+    $css_file = get_template_directory() . '/css/admin-custom.css';
+
+    if ( file_exists( $css_file ) ) {
+
+        wp_enqueue_style(
+            'materials-direct-admin',
+            get_template_directory_uri() . '/css/admin-custom.css',
+            array( 'font-awesome-admin' ),
+            filemtime( $css_file )
+        );
+
+    }
+
+    /*
+     * Custom admin JavaScript.
+     */
+    $js_file = get_template_directory() . '/js/admin-js.js';
+
+    if ( file_exists( $js_file ) ) {
+
+		wp_enqueue_script(
+			'materials-direct-admin',
+			get_template_directory_uri() . '/js/admin-js.js',
+			array( 'jquery' ),
+			filemtime( $js_file ),
+			true
+		);
+
+		wp_localize_script(
+			'materials-direct-admin',
+			'mdCalendarSuperadmin',
+			array(
+				'ajax_url' => admin_url( 'admin-ajax.php' ),
+				'nonce'    => wp_create_nonce( 'md_calendar_superadmin_nonce' ),
+			)
+		);
+
+		wp_localize_script(
+			'materials-direct-admin',
+			'mdCalendarOperator',
+			array(
+				'ajax_url' => admin_url( 'admin-ajax.php' ),
+				'nonce'    => wp_create_nonce( 'md_calendar_operator_nonce' ),
+			)
+		);
+
+		wp_localize_script(
+			'materials-direct-admin',
+			'mdCalendarMachine',
+			array(
+				'ajax_url' => admin_url( 'admin-ajax.php' ),
+				'nonce'    => wp_create_nonce( 'md_calendar_machine_nonce' ),
+			)
+		);
+
+    }
+
+}
+add_action( 'admin_enqueue_scripts', 'materials_direct_admin_assets' );
+
+
+
 /**
  * Implement the Custom Header feature.
  */
@@ -530,7 +628,7 @@ require_once('includes/convert_shipping_currency_on_cart_checkout.php');
 // Helper function to convert currency shipping totals on cart/checkout
 
 // Display ajax stock quantity on product page
-//require_once('includes/display-ajax-stock-quantity-on-product-page.php');
+require_once('includes/display-ajax-stock-quantity-on-product-page.php');
 // Display ajax stock quantity on product page
 
 // Move and fix mobile menu position when user is logged in as administrator
@@ -689,11 +787,19 @@ add_action('wp_mail_failed', function($wp_error) {
 
 });
 
-require_once('includes/send-admin-confirmation-email-for-credit-account-order.php');
+require_once('includes/send-admin-confirmation-email-for-credit-account-order.php'); // send woocommerce admin confirmation email for a delivery options order
+require_once('includes/send-customer-confirmation-email-for-credit-account-order.php'); // send woocommerce customer confirmation email for a delivery options order
+require_once('includes/dedicated-delivery-options-order-acknowledgement-email.php'); // set up a custom email class for delivery options emails
 require_once('includes/add_split_schedule_status_to_woocommerce_orders.php');
-require_once('includes/split_schedule_calendar_dp.php');
-require_once('includes/split_schedule_admin_dp.php');
-require_once('includes/split_schedule_admin_detail_dp.php');
+
+require_once('admin-includes/split_schedule_calendar_dp.php');
+require_once('admin-includes/split_schedule_admin_dp.php');
+require_once('admin-includes/split_schedule_admin_detail_dp.php');
+require_once('admin-includes/split_schedule_admin_options_dp.php');
+require_once('admin-includes/split_schedule_superadmin_dp.php');
+require_once('admin-includes/superadmin_ajax_handler.php');
+require_once('admin-includes/superadmin_checker.php');
+
 require_once('includes/admin-email-split-schedule-data-v5.php');
 require_once('includes/enqueue-ajax-for-calendar-admin.php'); // Enqueue ajax for calendar admin *
 require_once('includes/ajax-for-calendar-admin-new.php'); // Enqueue ajax for calendar admin *
@@ -706,7 +812,9 @@ require_once('includes/ajax-for-calendar-admin-tracking-url.php'); // Enqueue aj
 require_once('includes/ajax-for-calendar-admin-pdf-date.php'); // Enqueue ajax for pdf date *
 require_once('includes/ajax-for-calendar-admin-item-delete.php'); // Enqueue ajax for calendar item delete *
 require_once('includes/show-final-dispatch-action.php'); // Enqueue ajax for calendar admin *
-require_once('includes/split_schedule_add_to_calendar_v2.php');
+
+require_once('includes/split_schedule_add_to_calendar_v3_dp.php'); // changed from v2 to v3
+
 require_once('includes/payment-gateway-disable-items-for-credit-account-v2.php'); // disable payment gateway options if logged in as credit account user
 require_once('includes/add-credit-account-fund-status-to-product-page.php'); // display credit account fund details on product page
 require_once('includes/send-credit-arrears-emails.php'); // send an email if the customers runs out of credit
@@ -717,10 +825,35 @@ require_once('includes/enqueue-jquery-datepicker-calendar.php'); // enqueue jqua
 
 
 
+
+
+
+
 // This filter forces WooCommerce to always think the customer does not have a saved shipping address
 // Forces customers to re-enter shipping details on every order, even when logged in
 // Need to test that this is ok to use long term
 add_filter( 'woocommerce_customer_has_shipping_address', '__return_false' );
+
+
+
+
+add_action('admin_init', function () {
+
+    if (
+        isset($_GET['page']) &&
+        $_GET['page'] === 'shipment_details'
+    ) {
+        error_log(
+            'SHIPMENT DETAILS DIAGNOSTIC: ' .
+            'User ID = ' . get_current_user_id() .
+            ' | manage_woocommerce = ' .
+            (current_user_can('manage_woocommerce') ? 'YES' : 'NO') .
+            ' | manage_options = ' .
+            (current_user_can('manage_options') ? 'YES' : 'NO')
+        );
+    }
+
+});
 
 
 
@@ -774,7 +907,7 @@ function show_order_object_on_thankyou_page($order_id) {
 /* TEMPORARY FUNCTIONS */
 
 //Display order object on thankyou page
-require_once('includes/display-order-object-on-thankyou-page.php');
+//require_once('includes/display-order-object-on-thankyou-page.php');
 //Display order object on thankyou page
 
 //Temporary - display acf is_single_product on product page

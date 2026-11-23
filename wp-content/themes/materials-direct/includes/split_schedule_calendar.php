@@ -10,7 +10,7 @@ function _calendar(){
     // Enqueue JavaScript
     wp_enqueue_script('calendar-js', '/wp-content/themes/materials-direct/js/calendar-script.js', array('jquery'), '1.0', true);
 
-    wp_enqueue_style('calendar-css', get_stylesheet_directory_uri() . '/css/calendar.css', array(), '1.0', 'all');
+    //wp_enqueue_style('calendar-css', get_stylesheet_directory_uri() . '/css/calendar.css', array(), '1.0', 'all');
 
 
     global $wpdb;
@@ -47,8 +47,11 @@ function _calendar(){
           $part_shape_link = esc_js($row['pdf_part_shape_link']);
           $dxf_part_shape_link = esc_js($row['dxf_part_shape_link']);
           $width = esc_js($row['width']);
+          $width_inch = esc_js($row['width_inch']);
           $length = esc_js($row['length']);
+          $length_inch = esc_js($row['length_inch']);
           $radius = esc_js($row['radius']);
+          $radius_inch = esc_js($row['radius_inch']);
           $rolls_value  = esc_js($row['rolls_value']);
           $rolls_length = esc_js($row['rolls_length']);
           $dimension_type = esc_js($row['dimension_type']);
@@ -61,7 +64,7 @@ function _calendar(){
 
           $my_title = "#" . $order_no . "-" . $title;
 
-            $jsonEvents .= "{id: '$id', title: '$my_title', start: '$date', extendedProps: {custom: '$order_no', custom_admin: '$order_no_admin', custom_title: '$title', part_shape: '$part_shape', part_shape_link: '$part_shape_link', dxf_part_shape_link: '$dxf_part_shape_link', width: '$width', length: '$length', radius: '$radius', rolls_value: '$rolls_value', rolls_length: '$rolls_length', dimension_type: '$dimension_type', qty: '$qty', status: '$status', schedule: '$schedule', schedule_qty: '$schedule_qty', pdf: '$pdf', dxf: '$dxf', firstname: '$firstname', lastname: '$lastname', company: '$company', date: '$date' }},";
+            $jsonEvents .= "{id: '$id', title: '$my_title', start: '$date', extendedProps: {custom: '$order_no', custom_admin: '$order_no_admin', custom_title: '$title', part_shape: '$part_shape', part_shape_link: '$part_shape_link', dxf_part_shape_link: '$dxf_part_shape_link', width: '$width', width_inch: '$width_inch', length: '$length', length_inch: '$length_inch', radius: '$radius', radius_inch: '$radius_inch', rolls_value: '$rolls_value', rolls_length: '$rolls_length', dimension_type: '$dimension_type', qty: '$qty', status: '$status', schedule: '$schedule', schedule_qty: '$schedule_qty', pdf: '$pdf', dxf: '$dxf', firstname: '$firstname', lastname: '$lastname', company: '$company', date: '$date' }},";
     
         }
 
@@ -105,48 +108,7 @@ function _calendar(){
           selectMirror: true,
           editable: true,
           dayMaxEvents: true, // allow "more" link when too many events
-          //eventColor: 'red',
-          // events: [
-          //   {
-          //     id: '1', 
-          //     title: 'Universal Science T-Pad 1500 - A0 - 0.23mm', 
-          //     start: '2024-03-28',
-          //     extendedProps: {
-          //         custom: '38587', 
-          //         notes: '50 parts to be dispatched in/on 28/03/2024 7 Days (working days) (2.5% Discount) 25 parts to be dispatched in/on 30/04/2024 35 Days (working days) (5% Discount) 25 parts to be dispatched in/on 30/06/2024 35 Days (working days) (5% Discount)', 
-          //         part_shape: 'Square / Rectangle', 
-          //         part_shape_link: '', 
-          //         width: '10', 
-          //         length: '10', 
-          //         dimension_type: 'mm', 
-          //         qty: '100', 
-          //         status: 'pending' 
-          //         }
-          //   }
-          // ],
-          //events: [
-            // {
-            //     title: 'My Title',
-            //     start: '2024-03-01',
-            //     extendedProps: {
-            //       custom: 'Custom Data'
-            //     }
-            // },
-            // {
-            //     title: 'My Title 2',
-            //     start: '2024-03-09',
-            //     extendedProps: {
-            //       custom: 'Custom Data'
-            //     }
-            // },
-            // {
-            //     title: 'My Title 3',
-            //     start: '2024-03-15',
-            //     extendedProps: {
-            //       custom: 'Custom Data'
-            //     }
-            // }
-          //],
+
           events: [
             <?php echo $jsonEvents; ?>
           ],
@@ -162,8 +124,11 @@ function _calendar(){
             //console.log("Notes: " + info.event.extendedProps.notes);
             console.log("Part Shape: " + info.event.extendedProps.part_shape);
             console.log("Width: " + info.event.extendedProps.width);
+            console.log("Width Inch: " + info.event.extendedProps.width_inch);
             console.log("Length: " + info.event.extendedProps.length);
+            console.log("Length Inch: " + info.event.extendedProps.length_inch);
             console.log("Radius: " + info.event.extendedProps.radius);
+            console.log("Radius Inch: " + info.event.extendedProps.radius_inch);
             console.log("Dimension Type: " + info.event.extendedProps.dimension_type);
             console.log("Qty: " + info.event.extendedProps.qty);
             console.log("Status: " + info.event.extendedProps.status);
@@ -236,12 +201,47 @@ function _calendar(){
               const partRollLength = document.getElementById('partRollLength');
               partRollLength.textContent = info.event.extendedProps.rolls_length;
 
-              const partWidth = document.getElementById('partWidth');
-              partWidth.innerHTML = info.event.extendedProps.width;
+              // old code
+              //const partWidth = document.getElementById('partWidth');
+              //partWidth.innerHTML = info.event.extendedProps.width || 0;
 
-              const partLength = document.getElementById('partLength');
-              partLength.innerHTML = info.event.extendedProps.length;
+              //const partLength = document.getElementById('partLength');
+              //partLength.innerHTML = info.event.extendedProps.length || 0;
+              // old code
 
+                // new code
+                const partWidth = document.getElementById('partWidth');
+                const partLength = document.getElementById('partLength');
+
+                // Retrieve the values from FullCalendar
+                const widthMM = parseFloat(info.event.extendedProps.width) || 0;
+                const widthInch = parseFloat(info.event.extendedProps.width_inch) || 0;
+
+                const lengthMM = parseFloat(info.event.extendedProps.length) || 0;
+                const lengthInch = parseFloat(info.event.extendedProps.length_inch) || 0;
+
+                // Display width in inches and converted millimetres,
+                // or in millimetres only if inches were not entered.
+                if (widthInch > 0) {
+                    const convertedWidthMM = Number((widthInch * 25.4).toFixed(2));
+
+                    partWidth.textContent =
+                        widthInch + ' inches (' + convertedWidthMM + ' mm)';
+                } else {
+                    partWidth.textContent = widthMM + ' mm';
+                }
+
+                // Display length in inches and converted millimetres,
+                // or in millimetres only if inches were not entered.
+                if (lengthInch > 0) {
+                    const convertedLengthMM = Number((lengthInch * 25.4).toFixed(2));
+
+                    partLength.textContent =
+                        lengthInch + ' inches (' + convertedLengthMM + ' mm)';
+                } else {
+                    partLength.textContent = lengthMM + ' mm';
+                }
+                // new code
 
               const lengthRow = document.getElementById('lengthRow');
               const rollLengthRow = document.getElementById('rollLengthRow');
@@ -258,8 +258,10 @@ function _calendar(){
 
               }
 
-
+              const partRadius = document.getElementById('partRadius');
               const radiusRow = document.getElementById('radiusRow');
+              const radiusMM = parseFloat(info.event.extendedProps.radius) || 0;
+              const radiusInch = parseFloat(info.event.extendedProps.radius_inch) || 0;
 
               if (
                   partShapeValue &&
@@ -274,10 +276,26 @@ function _calendar(){
 
               }
 
+              if (radiusInch > 0) {
 
-              const partRadius = document.getElementById('partRadius');
-              //partRadius.innerHTML = info.event.extendedProps.radius;
-              partRadius.innerHTML = parseFloat(info.event.extendedProps.radius) * 2;
+                  // Customer entered the radius in inches
+                  partRadius.innerHTML = radiusInch + ' inches';
+
+              } else if (radiusMM > 0) {
+
+                  // Customer entered the radius in millimeters
+                  partRadius.innerHTML = radiusMM + ' mm';
+
+              } else {
+
+                  // No valid radius value
+                  partRadius.innerHTML = '';
+              }
+
+
+              
+
+              //partRadius.innerHTML = parseFloat(info.event.extendedProps.radius) * 2;
 
               const partTotal = document.getElementById('partTotal');
               partTotal.innerHTML = info.event.extendedProps.qty;
@@ -400,8 +418,25 @@ function _calendar(){
                   <p class=""><strong>Part Shape:</strong> <span id="partShape">Part Shape</span></p>
                   <p id="pdfUploadRow" class=""><strong class="modal__parts-heading">PDF Upload:</strong> <a target="_blank" id="partShapeLink">PDF Shape Link</a></p>
                   <p id="dxfUploadRow" class=""><strong class="modal__parts-heading">DXF Upload:</strong> <a target="_blank" id="dxfShapeLink">DXF Shape Link</a></p>
-                  <p class=""><span><strong>Width:</strong> <span id="partWidth">Width</span><small class="modal__part-mm">mm</small></span></p>
-                  <p id="lengthRow" class=""><span><strong>Length:</strong> <span id="partLength">Length</span><small class="modal__part-mm">mm</small></span></p>
+                
+                  <!-- <p class=""><span><strong>Width:</strong> <span id="partWidth">Width</span> <small class="modal__part-mm">mm</small></span></p> -->
+                  <!-- <p id="lengthRow" class=""><span><strong>Length:</strong> <span id="partLength">Length</span> <small class="modal__part-mm">mm</small></span></p> -->
+
+
+                <p class="">
+                    <span>
+                        <strong>Width:</strong>
+                        <span id="partWidth">Width</span>
+                    </span>
+                </p>
+
+                <p id="lengthRow" class="">
+                    <span>
+                        <strong>Length:</strong>
+                        <span id="partLength">Length</span>
+                    </span>
+                </p>
+
 
                   <p id="rollLengthRow">
                       <span>
@@ -411,7 +446,13 @@ function _calendar(){
                       </span>
                   </p>
 
-                  <p id="radiusRow"><span><strong>Diameter:</strong> <span id="partRadius">Diameter</span><small class="modal__part-mm">mm</small></span></p>
+                    <p id="radiusRow">
+                        <span>
+                            <strong>Diameter:</strong>
+                            <span id="partRadius">Diameter</span>
+                        </span>
+                    </p>
+
                   <p> <strong>Total number of parts:</strong> <span id="partTotal">Total number of parts</span></p>
                   <br>
                   <p><strong>Scheduled Deliveries (<span id="batchStatus">Batch Status</span>):</strong></p>
@@ -423,7 +464,29 @@ function _calendar(){
 
 
                   <p><strong>Delivery Status:</strong> <span id="status">Status</span></p>
-                                    
+                  
+
+                  <!-- <p class="">
+                    <span class="modal__part-dimensions">
+                      
+                      <span>
+                      <strong>Width:</strong> <span id="partWidth">Width</span>
+                      <small class="modal__part-mm">mm</small>
+                      </span>
+                      
+                      <span>
+                      <strong>Length:</strong> <span id="partLength">Length</span>
+                      <small class="modal__part-mm">mm</small>
+                      </span>
+
+                      </span>
+
+                  </p> -->
+                  <!-- <p class="modal__notes"><span id="linkNotes">Notes</span></p> -->
+
+                  
+
+                  
 
                   </div>
 

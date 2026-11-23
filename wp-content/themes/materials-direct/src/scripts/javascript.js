@@ -474,33 +474,31 @@ jQuery(document).ready(function($){
         enforceDimensions('#input_length', 'Length');
 
 
+        
 
         // add inch values to width field
         $('#input_width_inches').on('input', function() {
             var inches = parseFloat($(this).val());
 
             if (!isNaN(inches)) {
-                var mm = (inches * 25.4).toFixed(2); // 2 decimal places
-                $("#input_width").val(mm);
-                $("#generate_price").prop("disabled", false);
+                var mm = (inches * 25.4).toFixed(2);
+                $("#input_width").val(mm).trigger("input");
             } else {
-                $("#input_width").val('');
-                $("#generate_price").prop("disabled", true);
+                $("#input_width").val('').trigger("input");
             }
         });
         // add inch values to width field
 
-        // add inch values to length field
+
+        // Add inch values to length field
         $('#input_length_inches').on('input', function() {
             var inches_2 = parseFloat($(this).val());
 
             if (!isNaN(inches_2)) {
-                var mm_2 = (inches_2 * 25.4).toFixed(2); // 2 decimal places
-                $("#input_length").val(mm_2);
-                $("#generate_price").prop("disabled", false);
+                var mm_2 = (inches_2 * 25.4).toFixed(2);
+                $("#input_length").val(mm_2).trigger("input");
             } else {
-                $("#input_length").val('');
-                $("#generate_price").prop("disabled", true);
+                $("#input_length").val('').trigger("input");
             }
         });
         // add inch values to length field

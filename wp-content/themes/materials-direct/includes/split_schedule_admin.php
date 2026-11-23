@@ -397,22 +397,26 @@ function view_admin_content() {
                                 }
                             ?>
                         </td>
-                        <?php if (in_array(get_current_user_id(), array(1, 2236), true)) : ?>
-                            <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
-                                    <form action="" method="post" style="flex-wrap:wrap; position:relative;" class="calendar__form-item-delete">
 
-                                        <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>">
+                            <?php if (in_array(get_current_user_id(), array(1, 2236), true) && $status != "made") { ?>
+                                <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
+                                        <form action="" method="post" style="flex-wrap:wrap; position:relative;" class="calendar__form-item-delete">
 
-                                        <input 
-                                            style="font-size: 12px;"
-                                            class="calendar__item-delete"
-                                            type="submit"
-                                            value="Delete"
-                                            name="Delete"
-                                        >
-                                    </form>
-                            </td>
-                        <?php endif; ?>
+                                            <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>">
+
+                                            <input 
+                                                style="font-size: 12px;"
+                                                class="calendar__item-delete"
+                                                type="submit"
+                                                value="Delete"
+                                                name="Delete"
+                                            >
+                                        </form>
+                                </td>
+                            <?php } else { ?>
+                                <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>This item cannot be deleted</td>
+                            <?php } ?>
+
                         </tr>
                     <?php
                     } // end foreach

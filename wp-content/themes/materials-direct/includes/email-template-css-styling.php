@@ -8,6 +8,9 @@ function custom_woocommerce_email_table_styles( $css ) {
         #body_content_inner_cell #body_content_inner .email-introduction {
             padding-bottom: 0;
         }
+        #body_content_inner {
+            font-size: 14px;
+        }
         #body_content_inner .email-order-detail-heading {
             color: #ef9003;
             line-height: 22px;
@@ -20,6 +23,9 @@ function custom_woocommerce_email_table_styles( $css ) {
             font-weight: bold;
             line-height: 22px;
             text-decoration: none;
+        }
+        .td {
+            background: #ffffff;
         }
         #template_header_image {
             padding: 28px 32px;
@@ -50,14 +56,20 @@ function custom_woocommerce_email_table_styles( $css ) {
         #template_body table.email-order-details .order-item-data tr td:nth-child(1) {
             display: none !important;
         }
+        #template_body table.email-order-details tr.order-customer-note td {
+            padding: 10px;
+            border: 1px solid #ccc;
+        }
         #template_body table.email-order-details .order-item-data tr td {
             padding: 8px 12px !important;
         }  
         #template_body table.email-order-details .order-item-data .delivery-options-list {
             padding-left: 1rem;
+            font-size: 14px;
+            margin-bottom: 0;
         }
         #template_body table.email-order-details .order-item-data .email-order-item-meta {
-            font-size: 15px;
+            font-size: 14px;
             margin: 10px 0;
             line-height: 170%;
         }
@@ -66,6 +78,7 @@ function custom_woocommerce_email_table_styles( $css ) {
         }
         #template_body table.email-order-details .order-item-data .wc-email-product-link {
             color: #ef9003;
+            font-weight: bold;
         }
         #template_body table.email-order-details .order_item td {
             border-top:none !important;
@@ -88,7 +101,7 @@ function custom_woocommerce_email_table_styles( $css ) {
             padding-bottom: 15px;
         }
         #template_body table.email-order-details tfoot .woocommerce-Price-amount {
-            font-size: 16px;
+            font-size: 14px;
         }
         #template_body table tr.order-totals .text-align-left {
             padding-left: 12px;
@@ -112,19 +125,26 @@ function custom_woocommerce_email_table_styles( $css ) {
             border-bottom: 0px solid #ccc;
         }
         #template_body table tr.order-totals .text-align-right .woocommerce-Price-amount {
-            font-size: 16px;
+            font-size: 14px;
         }
         #addresses .address-title {
             color: #ef9003;
             display: block;
         }
         #addresses .address {
+            font-size: 14px;
             border: 1px solid #ccc;
             background: #ffffff;
             padding: 10px;
-            font-style: italic;
+            font-style: normal;
             margin-top: 5px;
             margin-bottom: 10px;
+        }
+        #addresses .address a {
+            color: #636363;
+        }
+        .bank-details tbody tr td {
+            padding: 4px !important;
         }
         .email-additional-content {
             display: none;
@@ -142,7 +162,7 @@ function custom_woocommerce_email_table_styles( $css ) {
         }
         @media screen and (max-width: 600px) {
                 #body_content_inner, .email-order-item-meta {
-                    font-size: 15px !important;
+                    font-size: 14px !important;
                 }
         }
 	";

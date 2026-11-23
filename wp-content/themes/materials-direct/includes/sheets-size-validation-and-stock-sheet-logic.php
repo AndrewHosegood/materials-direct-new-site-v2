@@ -117,7 +117,9 @@ function combined_custom_jquery_for_dimensions_and_stock_sheets() {
 
             const width = parseFloat($widthInput.val()) || 0;
             const length = parseFloat($lengthInput.val()) || 0;
-            
+
+            console.log('width: ' + width);
+            console.log('length:' + length);
 
             removeMessage();
 
@@ -158,7 +160,15 @@ function combined_custom_jquery_for_dimensions_and_stock_sheets() {
             setTimeout(handleTabChange, 100); // Delay in case of DOM lag
         });
 
+        /*
         $(document).on('keyup change', 
+            'input[name="custom_width"], input[name="custom_length"], input[name="custom_radius"]', 
+            function () {
+                validateInputs();
+            }
+        );
+        */
+       $(document).on('keyup change input', 
             'input[name="custom_width"], input[name="custom_length"], input[name="custom_radius"]', 
             function () {
                 validateInputs();

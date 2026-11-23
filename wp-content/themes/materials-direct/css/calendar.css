@@ -56,6 +56,7 @@
 }
 .calendar__table {
     width: 98%;
+    font-size: 0.73rem;
 }
 .calendar__table tr th {
     text-align: left;
@@ -82,6 +83,14 @@
 }
 .calender__btn-update {
     margin-right:15px;
+}
+.calendar__item-delete {
+    border: 0;
+    background: transparent;
+    color: blue;
+    text-align: center;
+    width: 100%;
+    font-size: 1.05rem;
 }
 /* .calendar__form-1 {
     pointer-events: none;

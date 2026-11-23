@@ -214,15 +214,6 @@
     & .shop_table .coupon-2-order-value-discount .woocommerce-remove-coupon {
         display: none;
     }
-    // & .shop_table .product-total {
-    //     text-align:center;
-    // }
-    // & .shop_table .products-purchased td {
-    //     text-align:center;
-    // }
-    // & .shop_table .cart-discount td {
-    //     text-align:center;
-    // }
     & .product-quantity {
         display: none;
     }
@@ -325,6 +316,90 @@
     & .currency-disclaimer {
         font-size: 0.7rem;
     }
+}
+
+#terms,
+.woocommerce-form__input-checkbox.input-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #ccc;
+  border-radius: 0px;
+  background-color: #fff;
+  position: relative;
+  top: -1px;
+  margin: 0 8px 0 0;    
+  cursor: pointer;
+  box-sizing: border-box;
+  vertical-align: middle;
+  padding: 0;
+	display: inline-block;
+}
+
+#terms:checked,
+.woocommerce-form__input-checkbox:checked {
+  background-color: #ef9003;
+  border-color: #ef9003;
+}
+
+#terms:checked::after,
+.woocommerce-form__input-checkbox:checked::after {
+  content: '✔';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 13px;            
+  line-height: 1;
+  font-weight: bold;
+}
+
+#rememberme,
+.woocommerce-form__input-checkbox.input-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #ccc;
+  border-radius: 0px;
+  background-color: #fff;
+  position: relative;
+  top: -1px;
+  margin: 0 8px 0 0;    
+  cursor: pointer;
+  box-sizing: border-box;
+  vertical-align: middle;
+  padding: 0;
+	display: inline-block;
+}
+
+#rememberme:checked,
+.woocommerce-form__input-checkbox:checked {
+  background-color: #ef9003;
+  border-color: #ef9003;
+}
+
+#rememberme:checked::after,
+.woocommerce-form__input-checkbox:checked::after {
+  content: '✔';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 13px;            
+  line-height: 1;
+  font-weight: bold;
+}
+#rememberme:focus {
+	outline:0;
+}
+label.woocommerce-form__label-for-checkbox.checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .woocommerce table.shop_table tfoot th {

@@ -1,0 +1,29 @@
+https://chatgpt.com/c/697c8074-a188-832b-b0b7-318c612d147d
+
+Login as Andrew.hosegood@sky.com
+
+
+T-Pad 1500™ - A0 - 0.23mm | Universal Science™
+
+
+//////////////////////////////////////////////
+
+1. Upload 'compile-tables-for-acf-field-v2.php' to the includes folder
+2. Add 'compile-tables-for-acf-field-v2.php' to the functions file
+3. Upload 'compile-tables-for-acf-field.php' to the includes folder
+4. Add 'compile-tables-for-acf-field.php' to the functions file
+5. Upload 'page-test-table.php' to the root of the theme folder
+6. Create a page in the backed called 'page-test-table' and assign the template 'Test table' to it
+7. Upload 'page-test-table-v2.php' to the root of the theme folder
+8. Create a page in the backed called 'page-test-table-v2' and assign the template 'Test table v2' to it
+
+9. page-test-table/?populate=full (will update 'technical_data_table')
+10. page-test-table-v2/?populate=full (will update 'specification_table')
+
+
+NOTES REGARDING page-test-table:
+
+?populate=reset_lock → Clears the lock
+?populate=full → Normal full run (respects lock)
+?populate=full&force=1 → Forces full run even if locked
+?populate=test → Your existing test

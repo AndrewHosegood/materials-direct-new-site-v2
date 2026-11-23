@@ -75,6 +75,20 @@ function md_display_special_price_controls() {
 
     global $product;
 
+    // Global ACF switch for the Special Price feature.
+    $hide_special_price = (bool) get_field('hide_special_price', 'option');
+
+    // If the global switch is ticked, clear any active Special Price
+    // from the current WooCommerce session and hide the form.
+    if ( $hide_special_price ) {
+
+        if ( function_exists( 'WC' ) && WC()->session ) {
+            WC()->session->set( 'special_price', null );
+        }
+
+        return;
+    }
+
     $user_id = get_current_user_id();
     $credit_options = get_field('credit_options', 'user_' . $user_id);
     $allow_credit = $credit_options['allow_user_credit_option'] ?? false; 
@@ -256,10 +270,33 @@ function md_add_special_price() {
     }
 
 
-
     /**
      * --------------------------------------------------------
      * SECURITY CHECK 4
+     * Prevent Special Price from being activated when the global ACF switch is enabled.
+     * --------------------------------------------------------
+     */
+
+    if ( (bool) get_field( 'hide_special_price', 'option' ) ) {
+
+        if ( function_exists( 'WC' ) && WC()->session ) {
+            WC()->session->set( 'special_price', null );
+        }
+
+        wp_send_json_error(
+            array(
+                'message' => 'The Special Price feature is currently switched off.'
+            ),
+            403
+        );
+    }
+
+
+
+
+    /**
+     * --------------------------------------------------------
+     * SECURITY CHECK 5
      * Make sure WooCommerce session exists.
      * --------------------------------------------------------
      */

@@ -213,6 +213,32 @@ try {
             $dimension_type = strtoupper($dimension_type);
             $pdf_despatch_date = $row['pdf_despatch_date'];
 
+            $mcofc_fair = $row['mcofc_fair'];
+            $mcofc_fair_string = $row['mcofc_fair_string'];
+
+            $mcofc_fair_formatted = '';
+            if (!empty($mcofc_fair_string)) {
+
+                $mcofc_fair_array = array_filter(
+                    array_map('trim', explode(',', $mcofc_fair_string)),
+                    function ($value) {
+                        return $value !== '';
+                    }
+                );
+            
+                $mcofc_fair_array = array_map(function ($value) {
+                    if ($value === "Manufacturers COFC") {
+                        return '(' . $value . ' - £45)';
+                    } elseif ($value === "First Article Inspection Report") {
+                        return '(' . $value . ' - £95)';
+                    } else {
+                        return '(' . $value . ' - £12.50)';
+                    }
+                }, $mcofc_fair_array);
+            
+                $mcofc_fair_formatted = implode('<br>', $mcofc_fair_array);
+            }
+
             if($last == "1"){
                 $complete = "<br><br>Order is complete";
             } else {
@@ -302,7 +328,7 @@ try {
             // Invoice Details (Second Table) $duplicate_date_count
             $invoice_details_html .= '<tr style="height: 500px;">';
             $invoice_details_html .= '<td style="vertical-align:top;">' . $row['sku'] . '</td>';
-            $invoice_details_html .= '<td style="vertical-align:top;">' . $row['title'] . '<br>Part shape: ' . $part_shape  . $wdt .  $lgt . $wdti  . $lgti . $rad . $radi . '<br><br>Schedule: ' .$row['schedule'] . $complete . '</td>';
+            $invoice_details_html .= '<td style="vertical-align:top;">' . $row['title'] . '<br>Part shape: ' . $part_shape  . $wdt .  $lgt . $wdti  . $lgti . $rad . $radi .'<br>'.  $mcofc_fair_formatted . '<br><br>Schedule: ' .$row['schedule'] . $complete . '</td>';
             $invoice_details_html .= '<td style="vertical-align:top;">' . $row['schedule_qty'] . '</td>';
             $invoice_details_html .= '</tr>';
 

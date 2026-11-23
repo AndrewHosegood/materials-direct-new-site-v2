@@ -205,7 +205,8 @@ function add_order_number_to_admin_email_table($item_id, $item, $order, $plain_t
             echo '<li class="delivery-options-list__li">' . $desc . '</li>';
         }
 
-        $session_special_price = WC()->session->get( 'special_price' );
+        $session_special_price = ( WC()->session ) ? ( WC()->session->get( 'special_price' ) ?: 0 ) : 0;
+
         $current_user = wp_get_current_user();
         $is_authorised_special_price_user = (is_user_logged_in() && in_array( 'administrator', (array) $current_user->roles, true ));
 
@@ -219,7 +220,10 @@ function add_order_number_to_admin_email_table($item_id, $item, $order, $plain_t
         }
         /* Add special price logic */
 
+
     }
+
+
 
     echo '</ul>';
 }

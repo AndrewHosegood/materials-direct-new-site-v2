@@ -366,7 +366,8 @@ try {
 
             //calculate subtotal
             $total_1 = $cost_per_part_raw * $schedule_qty;
-            $discount_amount = ($total_1 * $discount_rate) / 100;
+            //$discount_amount = ($total_1 * $discount_rate) / 100;
+            $discount_amount = 0;
             $cpp = $total_1 - $discount_amount;
             $cppnew = $cpp;
             $subtotal_sum += $cppnew;
@@ -459,8 +460,8 @@ try {
             // $mcofc_items = array_map(function($item) use (&$mcf_v) {
             //     $item = trim($item);
             //     if ($item === 'Manufacturers COFC') {
-            //         $cost = ' - £10';
-            //         $cost_value = 10.00;
+            //         $cost = ' - £45';
+            //         $cost_value = 45.00;
             //     } elseif ($item === 'FAIR') {
             //         $cost = ' - £95';
             //         $cost_value = 95.00;
@@ -527,7 +528,7 @@ try {
                     
                 } 
                 elseif($row['mcofc_fair'] == "Manufacturers COFC"){
-                    $mcf = "\n".$row['mcofc_fair'].": £10";
+                    $mcf = "\n".$row['mcofc_fair'].": £45";
                     $mcf_v = 10;
                     $mcf_v = (float) $mcf_v;
                 }
@@ -563,18 +564,26 @@ try {
              }
 
 
+            if($part_shape != 'rolls'){
+                if (empty($row['length_inch']) || $row['length_inch'] === '0') {
+                    $lgti = "";
+                    $lgt = "<br>Length (MM): ".$length;
+                } else {
+                    $lgti = "<br>Length (INCHES): ".$length_inch;
+                }
+            }
 
-             if (empty($row['length_inch']) || $row['length_inch'] === '0') {
-                 $lgti = "";
-                 $lgt = "<br>Length (MM): ".$length;
-             } else {
-                 $lgti = "<br>Length (INCHES): ".$length_inch;
-             }
+            $rl = "";
 
+            if($part_shape === 'rolls'){
+                $rl = "<br>Roll Length (METRES): ". $rolls_length;
+            }
+
+            $rad = "";
+            $radi = "";
 
             if ($part_shape === 'circle-radius' || $part_shape === 'Simple Circle') {
                 if (empty($row['radius_inch']) || $row['radius_inch'] === '0') {
-                    $radi = "";
                     $rad = "<br>Diameter (MM): ".$diameter;
                 } else {
                     $radi = "<br>Diameter (INCHES): ".$diameter_inch;
@@ -634,7 +643,7 @@ try {
                     
                 } 
                 elseif($row['mcofc_fair_string'] == "Manufacturers COFC"){
-                    $mcf = "<br>".$mcofc_fair.": £10";
+                    $mcf = "<br>".$mcofc_fair.": £45";
                     $mcf_v = 10;
                     $mcf_v = (float) $mcf_v;
                 }
@@ -713,7 +722,8 @@ try {
             // Invoice Details (Second Table)
             $invoice_details_html .= '<tr>';
             $invoice_details_html .= '<td>' . $row['sku'] . '</td>';
-            $invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rad . $radi . "<br>" . $mcofc_fair_formatted . $scd . $sch . $str . '</td>';
+            //$invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rl . $rad . $radi . "<br>" . $mcofc_fair_formatted . $scd . $sch . $str . '</td>';
+            $invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rl . $rad . $radi . "<br>" . $mcofc_fair_formatted . $scd . $sch . $str . '<br>Subtotal Display: ' .$subtotal_display. '<br>Subtotal Display 2: ' .$subtotal_display_2. '<br>Total: ' .$total_final. '<br>ccp: ' .$cpp. '<br>total_1: ' .$total_1. 'discount_amount: ' .$discount_amount.'</td>';
             //$invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rad . "<br>" . $mcofc_fair_formatted . $scd . $sch . $str . '<br>Flag' .$flag. '<br>Part Shape' .$part_shape. '<br>Shipping Display New' .$shipping_display_new. '<br>Meta Quantity: ' .$meta_qty. '</td>';
             //$invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rad . "<br>" . $mcofc_fair_formatted . $scd . $sch . $str .'New Total: '. $newtotal . '<br>cppnew: ' .$cppnew. '<br>My Shipping Response: ' .$my_shipping_response. '<br>Vat Display: ' .$vat_display. '<br>tf_3: ' .$tf_3. '<br>md_value: ' .$md_value. '<br>mcofc_fair_value_display: ' .$mcofc_fair_value_display. '<br>mcf_v: ' .$mcf_v. '<br>MCOFC Fair Value: ' .$mcofc_fair_value. '<br>Discount Code Value New: ' . $discount_code_value_new .  '</td>';
             //$invoice_details_html .= '<td>' . $title . $ps . $dra . $dxf . $wdt . $wdti . $lgt . $lgti . $rad . $mcf . $scd . $sch . $str . "<br>MCOFC Fair: " . $mcofc_fair_string . '</td>';
@@ -783,6 +793,7 @@ try {
                             $totals_html .= '<td>£-'. number_format($discount_code_value_sum, 2) .'</td>';
                             $totals_html .= '</tr>';
                         }
+
                         $totals_html .= '<tr>';
                         $totals_html .= '<td><strong>Subtotal (ex. VAT)</strong></td>';
                         $totals_html .= '<td><strong>£'.number_format($subtotal_2_sum, 2).'</strong></td>';

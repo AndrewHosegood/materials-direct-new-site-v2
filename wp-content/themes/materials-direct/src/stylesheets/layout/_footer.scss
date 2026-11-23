@@ -20,11 +20,23 @@
         width: 100%;
         height: auto;
     }
+    &__col-wrapper {
+        display: block;
+        margin-top: 2rem;
+        @include breakpoints.iphone {
+            display: flex;
+            margin-top: 2rem;
+        }
+        @include breakpoints.tablet {
+            display: block;
+            margin-top: 0;
+        }
+    }
     &__col:nth-child(1) {
-        width: 280px;
+        width: 100%;
         margin-right: 0%;
         @include breakpoints.iphone {
-            width: 300px;
+            width: 100%;
             margin-right: 0%;
         }
         @include breakpoints.tablet {
@@ -43,36 +55,46 @@
     &__col:nth-child(2) {
         width: 100%;
         margin-right: 0%;
-        margin-top: 3.3rem;
+        margin-top: 0;
+        float: none;
         @include breakpoints.iphone {
-            width: 44%;
+            width: 50%;
             margin-right: 0%;
+            margin-top: 0;
+            float: left;
         }
          @include breakpoints.tablet {
             width: 24%;
             margin-right: 5%;
-            margin-top: 0;
+            float: none;
          }
          @include breakpoints.desktop {
             width: 21%;
             margin-right: 2%;
-            margin-top: 0;
+            float: none;
          }
     }
     &__col:nth-child(3) {
         width: 100%;
         margin-right: 5%;
+        margin-top: 0;
+        float: none;
         @include breakpoints.iphone {
-            width: 44%;
+            width: 50%;
             margin-right: 0%;
+            margin-top: 0;
+            float: left;
         }
         @include breakpoints.tablet {
             width: 27%;
             margin-right: 5%;
+            float: none;
+
         }
         @include breakpoints.desktop {
             width: 21%;
             margin-right: 2%;
+            float: none;
         }
     }
     &__col:nth-child(4) {
@@ -96,7 +118,7 @@
         line-height:1.45rem;
         color: variables.$primary-color;
         font-weight: 600;
-        padding: 0.7rem 0 0.3rem 0;
+        padding: 0.7rem 0 0.9rem 0;
     }
     &__content {
         font-size: 0.88rem;
@@ -106,23 +128,47 @@
     &__logos {
         display: flex;
         flex-wrap: wrap;
-        margin-right: 2.5rem;
+        margin-right: 1.5rem;
+        width: 280px;
+        margin-bottom: 2rem;
+        @include breakpoints.iphone {
+            width: 300px;
+            margin-bottom: 2rem;
+        }
+        @include breakpoints.tablet {
+            width: 90%;
+            margin-bottom: 0;
+        }
+        @include breakpoints.laptop {
+            width: 85%;
+            margin-bottom: 0;
+        }
+        @include breakpoints.desktop {
+            margin-right: 2.5rem;
+            width: auto;
+            margin-bottom: 0;
+        }
         justify-content: space-between;
         align-items: center;
     }
     &__pay-options-logo {
         width: 100%;
-        margin-bottom: 2.5rem;
+        margin-bottom: 2rem;
         margin-top: 2rem;
     }
     &__link {
         color: variables.$primary-color;
+        margin-top: 0.4rem;
         margin-bottom: 1.2rem;
     }
     &__menu {
-        margin: 0;
+        margin: 0 0 1rem 0;
         padding: 0;
-        height: 222px;
+        height: auto;
+        @include breakpoints.iphone {
+            margin: 0;
+            height: 222px;
+        }
     }
     &__menu li {
         display: inline-block;
@@ -198,6 +244,12 @@
         @include breakpoints.iphone {
             width: auto;
             text-align: unset;
+        }
+    }
+    &__reviews {
+        display: none;
+        @include breakpoints.iphone {
+            display: block;
         }
     }
     & .wpcf7-not-valid-tip {

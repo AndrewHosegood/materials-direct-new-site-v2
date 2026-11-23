@@ -71,12 +71,23 @@ $email_improvements_enabled = FeaturesUtil::feature_is_enabled( 'email_improveme
 
 			<address class="address">
 				<?php echo wp_kses_post( $address ? $address : esc_html__( 'N/A', 'woocommerce' ) ); ?>
+				
 				<?php if ( $order->get_billing_phone() ) : ?>
 					<br/><?php echo wc_make_phone_clickable( $order->get_billing_phone() ); ?>
 				<?php endif; ?>
+
 				<?php if ( $order->get_billing_email() ) : ?>
-					<br/><?php echo esc_html( $order->get_billing_email() ); ?>
+					<br/>
+					<a href="<?php echo esc_url( 'mailto:' . $order->get_billing_email() ); ?>"
+					style="font-weight: normal; text-decoration: underline;">
+						<?php echo esc_html( $order->get_billing_email() ); ?>
+					</a>
 				<?php endif; ?>
+
+				<?php //if ( $order->get_billing_email() ) : ?>
+					<!--<br/>--><?php //echo esc_html( $order->get_billing_email() ); ?>
+				<?php //endif; ?>
+
 				<?php
 				/**
 				 * Fires after the core address fields in emails.

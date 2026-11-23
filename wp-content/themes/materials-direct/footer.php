@@ -15,6 +15,7 @@
 	</div>
 	<footer class="footer">
 		<div class="container footer__container">
+			
 			<div class="footer__col">
 				<img src="/wp-content/uploads/2025/09/materials-direct-logo-white.svg" alt="Materials-direct" class="footer__logo">
 				<p class="footer__strapline">We supply custom cut technical materials – FAST!</p>
@@ -26,70 +27,79 @@
 					<img src="/wp-content/uploads/2026/09/NQA-ISO9001-logo.png" alt="ISO9001" class="footer__iso-logo">
 					<img src="/wp-content/uploads/2026/09/JOSCAR-logo-2.png" alt="Joscar Logo" class="footer__joscar-logo">
 					<img src="/wp-content/uploads/2025/09/cyber-essentials-logo.png" alt="Cyber Essentials" class="footer__cyber-logo">
+					<img src="/wp-content/uploads/2026/10/GoGreenPlusLogo-new.png" alt="GoGreen PLUS" class="footer__go-green">
 				</div>
 			</div>
-			<div class="footer__col">
-				<h4 class="footer__subheading">Manufacturing Services</h4>
-				<?php
-				wp_nav_menu(
-					array(
-						'theme_location' => 'manufacturing-services',
-						'menu_id'        => 'manufacturing-services',
-						'container'      => false,
-						'menu_class'     => 'footer__menu',
-					)
-				);
-				?>
-				<h4 class="footer__subheading">Service Sectors</h4>
-				<?php
-				wp_nav_menu(
-					array(
-						'theme_location' => 'service-sectors',
-						'menu_id'        => 'service-sectors',
-						'container'      => false,
-						'menu_class'     => 'footer__menu',
-					)
-				);
-				?>
-			</div>
-			<div class="footer__col">
-				<h4 class="footer__subheading">Useful Links</h4>
-				<?php
-				wp_nav_menu(
-					array(
-						'theme_location' => 'useful-links',
-						'menu_id'        => 'useful-links',
-						'container'      => false,
-						'menu_class'     => 'footer__menu',
-					)
-				);
-				?>
-				<h4 class="footer__subheading">Page Navigation</h4>
-				<?php
-				wp_nav_menu(
-					array(
-						'theme_location' => 'page-navigation',
-						'menu_id'        => 'page-navigation',
-						'container'      => false,
-						'menu_class'     => 'footer__menu',
-					)
-				);
-				?>
-			</div>
-			<div class="footer__col">
-				<h4 class="footer__subheading">Mailing List</h4>
-				<?php echo do_shortcode('[contact-form-7 id="6aaccac" title="Contact Form Footer"]'); ?>
-				
-			</div>
+
+			<!-- <div class="footer__col-wrapper"> -->
+				<div class="footer__col">
+					<h4 class="footer__subheading">Manufacturing Services</h4>
+					<?php
+					wp_nav_menu(
+						array(
+							'theme_location' => 'manufacturing-services',
+							'menu_id'        => 'manufacturing-services',
+							'container'      => false,
+							'menu_class'     => 'footer__menu',
+						)
+					);
+					?>
+					<h4 class="footer__subheading">Service Sectors</h4>
+					<?php
+					wp_nav_menu(
+						array(
+							'theme_location' => 'service-sectors',
+							'menu_id'        => 'service-sectors',
+							'container'      => false,
+							'menu_class'     => 'footer__menu',
+						)
+					);
+					?>
+				</div>
+
+				<div class="footer__col">
+					<h4 class="footer__subheading">Useful Links</h4>
+					<?php
+					wp_nav_menu(
+						array(
+							'theme_location' => 'useful-links',
+							'menu_id'        => 'useful-links',
+							'container'      => false,
+							'menu_class'     => 'footer__menu',
+						)
+					);
+					?>
+					<h4 class="footer__subheading">Page Navigation</h4>
+					<?php
+					wp_nav_menu(
+						array(
+							'theme_location' => 'page-navigation',
+							'menu_id'        => 'page-navigation',
+							'container'      => false,
+							'menu_class'     => 'footer__menu',
+						)
+					);
+					?>
+				</div>
+
+				<div class="footer__col">
+					<h4 class="footer__subheading">Mailing List</h4>
+					<?php echo do_shortcode('[contact-form-7 id="6aaccac" title="Contact Form Footer"]'); ?>
+					
+				</div>
+			<!-- </div> -->
 		</div>
 
 		
-
-		<div class="container">
-			<hr class="footer__underline">
-			<h4 class="footer__subheading">Reviews</h4>
-			<?php echo do_shortcode( '[grw id=5639]' ); ?>
+			
+		<div class="footer__reviews">
+			<div class="container">
+				<hr class="footer__underline">
+				<h4 class="footer__subheading">Reviews</h4>
+				<?php echo do_shortcode( '[grw id=5639]' ); ?>
+			</div>
 		</div>
+		
 
 		<div class="footer__baseline">
 			<div class="container footer__baseline-container">

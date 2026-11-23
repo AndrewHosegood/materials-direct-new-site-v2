@@ -1,6 +1,6 @@
 jQuery(document).ready(function($) {
 
-    console.log("Algorithm Triggered");
+    console.log("Algorithm v3 Triggered");
 
     // Global fresh nonce storage
     window.customPriceNonce = null;
@@ -127,8 +127,10 @@ jQuery(document).ready(function($) {
         if (selectedTab === 'square-rectangle') {
             $('#pdf_upload_container').addClass('hidden');
             $('#pdf_path').val('');
+            $('#dxf_path').val('');
             $('#custom_price_display').html('');
             $('#uploadPdf').val('');
+            $('#uploadDxf').val('');
             $('#input_width').val('');
             $('#input_length').val('');
             $('#input_qty').val('');
@@ -151,6 +153,7 @@ jQuery(document).ready(function($) {
         else if (selectedTab === 'circle-radius') {
             $('#pdf_upload_container').addClass('hidden');
             $('#pdf_path').val('');
+            $('#dxf_path').val('');
             $('#custom_price_display').html('');
             $('#uploadPdf').val('');
             $('#uploadDxf').val('');
@@ -176,8 +179,10 @@ jQuery(document).ready(function($) {
         else if (selectedTab === 'stock-sheets') {
             $('#pdf_upload_container').addClass('hidden');
             $('#pdf_path').val('');
+            $('#dxf_path').val('');
             $('#custom_price_display').html('');
             $('#uploadPdf').val('');
+            $('#uploadDxf').val('');
             $('#input_width').val('');
             $('#input_length').val('');
             $('#input_qty').val('');
@@ -201,6 +206,10 @@ jQuery(document).ready(function($) {
         else if (selectedTab === 'rolls') {
             $('#tabs_status_message').html('Roll');
             $('.product-page__rolls-label-text-1').text('Length (Metres):');
+            $('#pdf_path').val('');
+            $('#dxf_path').val('');
+            $('#uploadPdf').val('');
+            $('#uploadDxf').val('');
             // $('.product-page__rolls-label-text-2').text('Quantity of rolls:');
             //$('#cont_width_mm').hide();
             //$('#cont_length_mm').hide();
@@ -997,6 +1006,12 @@ function updateDatepickerMinDate() {
                         const parts_per_column = Math.floor(usable_length / v2);
                         const parts_per_sheet = parts_per_row * parts_per_column;
 
+                        let q_message = "";
+                        if(qty < 100){
+                            console.log("Q Message Triggered");
+                            q_message = '<span class="product-page__quantity-message" style="font-weight: 700; color: white; font-style: normal;">For a lower price try entering a higher quantity</span>';
+                        }
+
                         let priceHtml = '';
 
                         // === ROLLS FULL BACKORDER ===
@@ -1096,7 +1111,7 @@ function updateDatepickerMinDate() {
                             if (selectedTab === 'rolls') {
                                 priceHtml = '<div class="product-page__display-price-outer"><div><h4 class="product-page__display-price-heading">Here is your instant quote</h4></div><div class="product-page__display-price-inner"><div class="product-page__display-price">Cost per metre: <span class="product-page__display-price-text">' + currency_symbol + '' + (adjustedPrice / roll_length * currency_rate).toFixed(2) + '</span></div><div class="product-page__display-price">Total roll costs: <span class="product-page__display-price-text">' + currency_symbol + "" + (price * currency_rate).toFixed(2) + '</span></div></div></div>';
                             } else {
-                                priceHtml = '<div class="product-page__display-price-outer"><div><h4 class="product-page__display-price-heading">Here is your instant quote</h4></div><div class="product-page__display-price-inner"><div class="product-page__display-price">Cost per part: <span class="product-page__display-price-text">' + currency_symbol + '' + (adjustedPrice * currency_rate).toFixed(2) + '</span></div><div class="product-page__display-price">Total part costs: <span class="product-page__display-price-text">' + currency_symbol + "" + (price * currency_rate).toFixed(2) + '</span></div></div></div>';
+                                priceHtml = '<div class="product-page__display-price-outer"><div><h4 class="product-page__display-price-heading">Here is your instant quote</h4></div><div class="product-page__display-price-inner"><div class="product-page__display-price">Cost per part: <span class="product-page__display-price-text">' + currency_symbol + '' + (adjustedPrice * currency_rate).toFixed(2) + '</span></div><div class="product-page__display-price">Total part costs: <span class="product-page__display-price-text">' + currency_symbol + "" + (price * currency_rate).toFixed(2) + '</span></div></div>'+ q_message +'</div>';
                             }
                         }
 

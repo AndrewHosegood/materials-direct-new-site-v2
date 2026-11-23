@@ -2,7 +2,7 @@
 function view_admin_content() {	
 
         // enqueue calendar.css
-        wp_enqueue_style('calendar-css', get_stylesheet_directory_uri() . '/css/calendar.css', array(), '1.0', 'all');
+        //wp_enqueue_style('calendar-css', get_stylesheet_directory_uri() . '/css/calendar.css', array(), '1.0', 'all');
 
         global $wpdb;
 
@@ -64,8 +64,35 @@ function view_admin_content() {
 
         ?>
         <div class="calendar">
+        <!--
+        <div style="display:none;" class="calendar__admin-col-right">
+            <h1>Search</h1>
+            <form class="calendar__search" method="get" action="">
+                <input type="hidden" name="page" value="view_admin">
+                <input id="searchInput" type="text" name="calendar__search" value="" placeholder="Enter Order Number" style="width: 90%; padding: 6px;">
+                <input id="searchBtn" type="submit" name="Search" value="search" style="margin-top: 1rem;">
+                <a style="border: 1px solid #777; padding: 3px 5px; border-radius: 4px; color: black; text-decoration: none;" href="/wp-admin/admin.php?page=view_admin">Reset</a>
+            </form>
+        </div>
+        -->
         <div class="calendar__admin-col-left">
-        <h1>Delivery Options Admin</h1>
+            
+        <div style="display: flex; flex-wrap:wrap">
+            <h1 style="width: 25%">Delivery Options Admin</h1>
+            <div style="width: 45%; margin-bottom: 1rem;">
+                
+            </div>
+            <div style="width:30%; margin-bottom: 1rem;">
+            
+            <h4 style="margin: 0.7rem 0 -0.5rem 0;">Search</h4>
+            <form style="padding:0;" class="calendar__search" method="get" action="">
+                <input type="hidden" name="page" value="view_admin">
+                <input id="searchInput" type="text" name="calendar__search" value="" placeholder="Enter Order Number" style="width: 70%; padding: 5px; min-height: 30px;">
+                <input id="searchBtn" type="submit" name="Search" value="search" style="margin-top: 1rem;">
+                <a style="border: 1px solid #777; padding: 3px 5px; border-radius: 4px; color: black; text-decoration: none;" href="/wp-admin/admin.php?page=view_admin">Reset</a>
+            </form>
+            </div>
+        </div>
         <table class="calendar__table">
             <thead>
                 <tr>
@@ -76,9 +103,13 @@ function view_admin_content() {
                             <a href="?page=view_admin&calendar__search=<?php echo urlencode($search_term); ?>&sort_order=DESC&page_num=<?php echo $current_page; ?>"><div class="calendar__triangle-down"></div></a>
                         </span>
                     </th>
-                    <th>Merged Shipment?</th>
-                    <th>Product</th>
-                    <th>Date</th>
+                    <th>SKU</th>
+                    <th>Product Item</th>
+                    <th>Merged Shipment</th>
+                    <th>Payment Type</th>
+                    <th>Qty Per Shipment</th>
+                    
+                    <th>RequiredDespatch Date</th>
                     <th>On Backorder</th>
                     <th>View Delivery Note</th>
                     <th>View Customer Invoice</th>
@@ -86,13 +117,14 @@ function view_admin_content() {
                     <!-- <th style="width: 155px;">Merged Single Shipments</th> -->
                     <th style="width: 75px;">Select Shipments</th>
                     <th>Manage Merged Shipments</th>
-                    <th>PDF Despatch Date</th>
+                    <th>Actual Despatch Date</th>
                     <th>Shipment Tracking</th>
                     <th>Shipment Tracking URL</th>
+                    <th>More Info</th>
                     <?php if (in_array(get_current_user_id(), array(1, 2236), true)) : ?>
                         <th>Delete</th>
                     <?php endif; ?>
-                    <th>More Info</th>
+                    
                 </tr>
             </thead>
             <tbody>
@@ -126,10 +158,12 @@ function view_admin_content() {
                     foreach ($results as $row) {
                         // Fix to remove query monitor notice errors
                         $id = isset($row['id']) ? $row['id'] : '';
+                        $payment_method = isset($row['payment_method']) ? $row['payment_method'] : '';
                         $title = isset($row['title']) ? $row['title'] : '';
                         $date = isset($row['date']) ? $row['date'] : '';
                         $order_no = isset($row['order_no']) ? $row['order_no'] : '';
                         $order_no_admin = isset($row['order_no_admin']) ? $row['order_no_admin'] : '';
+                        $sku = isset($row['sku']) ? $row['sku'] : '';
                         $notes = isset($row['notes']) ? $row['notes'] : '';
                         $part_shape = isset($row['part_shape']) ? $row['part_shape'] : '';
                         $part_shape_link = isset($row['part_shape_link']) ? $row['part_shape_link'] : '';
@@ -260,6 +294,10 @@ function view_admin_content() {
                 ?>
                         <tr <?php if($is_merged_disable === "1"){ echo 'class="tr-disabled"'; } ?>>
                             <td <?php echo $status_bg; ?>><?php echo $order_no; ?></td>
+
+
+                            <td <?php echo $status_bg; ?>><?php echo $sku; ?></td>
+                            <td <?php echo $status_bg; ?>><?php echo $title; ?> (<?php echo $schedule; ?>)</td>
                             <td <?php echo $status_bg; ?>>
                                 <?php 
                                     if (
@@ -273,7 +311,8 @@ function view_admin_content() {
                                     }
                                 ?>
                             </td>
-                            <td <?php echo $status_bg; ?>><?php echo $title; ?> (<?php echo $schedule; ?>)</td>
+                            <td <?php echo $status_bg; ?>><?php echo $payment_method; ?></td>
+                            <td <?php echo $status_bg; ?>><?php echo $schedule_qty; ?></td>
                             <td <?php echo $status_bg; ?>><?php echo $date; ?></td>
                             <td <?php echo $status_bg; ?>>
                             <?php 
@@ -290,7 +329,7 @@ function view_admin_content() {
                                     <a target="_blank" href="/pdf-generation/?id=<?php echo $id; ?>&order_no=<?php echo $order_no; ?>&order_no_admin=<?php echo $order_no_admin; ?>&date=<?php echo $date; ?>">Click Here</a>
                                 <?php //} ?>
                             <?php } else {
-                                echo "<p>Available once marked as made</p>";
+                                echo '<i class="fa-regular fa-circle-xmark"></i>';
                             } ?>
                             </td>
                             
@@ -301,7 +340,7 @@ function view_admin_content() {
                                         <a target="_blank" href="/pdf-generation-invoice/?id=<?php echo $id; ?>&order_no=<?php echo $order_no; ?>&order_no_admin=<?php echo $order_no_admin; ?>&date=<?php echo $date; ?>&title=<?php echo $title; ?>">Click Here</a>
                                     <?php //} ?>
                                 <?php } else {
-                                    echo "<p>Available once marked as made</p>";
+                                    echo '<i class="fa-regular fa-circle-xmark"></i>';
                                 } ?>
                                 <?php 
                                 // if($status == "dispatch" && $last == 1){
@@ -356,9 +395,9 @@ function view_admin_content() {
                                 <?php if($status === "dispatch"){ ?>
                                     <?php echo $manage_shipment_link; ?>
                                 <?php } elseif($status === "dispatch") { ?> 
-                                    <?php echo "<p>Available once marked as dispatch</p>"; ?>
+                                    <?php echo '<i class="fa-regular fa-circle-xmark"></i>'; ?>
                                 <?php } else {
-                                    echo "<p>Available once marked as dispatch</p>";
+                                    echo '<i class="fa-regular fa-circle-xmark"></i>';
                                 } ?>    
                                     
                             <?php } ?>    
@@ -367,7 +406,7 @@ function view_admin_content() {
                             <input 
                                     type="text" 
                                     style="width: 80px"
-                                    class="datepicker pdf-despatch-date-input" 
+                                    class="datepicker pdf-despatch-date-input calendar__datepicker" 
                                     data-id="<?php echo esc_attr($id); ?>" 
                                     value="<?php echo esc_attr(isset($row['pdf_despatch_date']) ? $row['pdf_despatch_date'] : ''); ?>" 
                                 />
@@ -375,7 +414,7 @@ function view_admin_content() {
                         <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
                             <?php 
                                 if($status === "pending"){ 
-                                    echo "<p>Available once marked as made</p>";
+                                    echo '<i class="fa-regular fa-circle-xmark"></i>';
                                 } 
                                 elseif($status === "made"){
                                     echo $tracking_number_details; 
@@ -388,7 +427,7 @@ function view_admin_content() {
                         <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
                             <?php 
                                 if($status === "pending"){ 
-                                    echo "<p>Available once marked as made</p>";
+                                    echo '<i class="fa-regular fa-circle-xmark"></i>';
                                 } 
                                 elseif($status === "made"){
                                     echo $tracking_number_url; 
@@ -398,27 +437,33 @@ function view_admin_content() {
                                 }
                             ?>
                         </td>
-                        <?php if (in_array(get_current_user_id(), array(1, 2236), true)) : ?>
-                            <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
-                                    <form action="" method="post" style="flex-wrap:wrap; position:relative;" class="calendar__form-item-delete">
-
-                                        <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>">
-
-                                        <input 
-                                            style="font-size: 12px;"
-                                            class="calendar__item-delete"
-                                            type="submit"
-                                            value="Delete"
-                                            name="Delete"
-                                        >
-                                    </form>
-                            </td>
-                        <?php endif; ?>
                         <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
                             <a href="<?php echo esc_url(admin_url('admin.php?page=shipment_details&id=' . $id)); ?>">
                                 Click Here
                             </a>
                         </td>
+                        <?php if (in_array(get_current_user_id(), array(1, 2236), true) && $status != "made") { ?>
+                            <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>>
+                                    <form action="" method="post" style="flex-wrap:wrap; position:relative;" class="calendar__form-item-delete">
+
+                                        <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>">
+
+                                        <button type="submit" name="Delete" class="calendar__item-delete">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+
+                                        <!-- <input 
+                                            style="font-size: 12px;"
+                                            class="calendar__item-delete"
+                                            type="submit"
+                                            value="Delete"
+                                            name="Delete"
+                                        > -->
+                                    </form>
+                            </td>
+                        <?php } else { ?>
+                            <td class="calendar__btn-bg calender__column-flex" <?php echo $status_bg; ?>></td>
+                        <?php } ?>
                         </tr>
                     <?php
                     } // end foreach
@@ -453,15 +498,10 @@ function view_admin_content() {
 
 
         </div>
-        <div class="calendar__admin-col-right">
-            <h1>Search</h1>
-            <form class="calendar__search" method="get" action="">
-                <input type="hidden" name="page" value="view_admin">
-                <input id="searchInput" type="text" name="calendar__search" value="" placeholder="Enter Order Number" style="width: 90%; padding: 6px;">
-                <input id="searchBtn" type="submit" name="Search" value="search" style="margin-top: 1rem;">
-                <a style="border: 1px solid #777; padding: 3px 5px; border-radius: 4px; color: black; text-decoration: none;" href="/wp-admin/admin.php?page=view_admin">Reset</a>
-            </form>
-        </div>
+
+
+
+
         </div>
 
         <div class="calendar-admin-modal__outer">

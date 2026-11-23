@@ -1,14 +1,15 @@
 <?php
 // Remove original stock quantity element
 
-function remove_in_stock_text_form_single_products( $html, $text, $product ) {
+function remove_in_stock_text_form_single_products( $html, $product ) {
     if ( is_product() ) {
         return '';
     }
     return $html;
 }
     
-add_filter( 'woocommerce_stock_html', 'remove_in_stock_text_form_single_products', 10, 3 );
+//add_filter( 'woocommerce_stock_html', 'remove_in_stock_text_form_single_products', 10, 3 );
+add_filter( 'woocommerce_get_stock_html', 'remove_in_stock_text_form_single_products', 10, 2 );
 
 // Remove original stock quantity element
 

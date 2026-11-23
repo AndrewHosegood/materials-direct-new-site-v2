@@ -1552,8 +1552,12 @@ function send_customer_email() {
 
             $pdf_url = !empty($cart_item['Upload .PDF Drawing']) && filter_var($cart_item['Upload .PDF Drawing'], FILTER_VALIDATE_URL) ? $cart_item['Upload .PDF Drawing'] : null;
             $dxf_url = !empty($cart_item['Upload .DXF Drawing']) && filter_var($cart_item['Upload .DXF Drawing'], FILTER_VALIDATE_URL) ? $cart_item['Upload .DXF Drawing'] : null;
-            $pdf_filename = $pdf_url !== 'N/A' ? basename($pdf_url) : 'N/A';
-            $dxf_filename = $dxf_url !== 'N/A' ? basename($dxf_url) : 'N/A';
+
+            // $pdf_filename = $pdf_url !== 'N/A' ? basename($pdf_url) : 'N/A';
+            // $dxf_filename = $dxf_url !== 'N/A' ? basename($dxf_url) : 'N/A';
+
+            $pdf_filename = $pdf_url !== null ? basename($pdf_url) : 'N/A';
+            $dxf_filename = $dxf_url !== null ? basename($dxf_url) : 'N/A';
 
             $cart_items[] = [
                 'product_name'  => get_post_meta($current_post_id, 'product_name', true) ?: 'N/A',
@@ -1991,7 +1995,7 @@ function save_customer_email() {
 
         // Validate and sanitize email
         $email = isset($_POST['email']) ? sanitize_email($_POST['email']) : '';
-        error_log('Email to save: ' . $email);
+        //error_log('Email to save: ' . $email);
         if (empty($email) || !is_email($email)) {
             error_log('Invalid or empty email provided for post ID: ' . $post_id);
             wp_send_json_error(['message' => 'Please provide a valid email address.'], 400);
@@ -1999,7 +2003,7 @@ function save_customer_email() {
 
         // Get cart group ID
         $cart_group_id = get_post_meta($post_id, 'cart_group_id', true);
-        error_log('Cart Group ID for post ID ' . $post_id . ': ' . ($cart_group_id ?: 'none'));
+        //error_log('Cart Group ID for post ID ' . $post_id . ': ' . ($cart_group_id ?: 'none'));
         if (empty($cart_group_id)) {
             error_log('Invalid or empty cart group ID for post ID: ' . $post_id);
             wp_send_json_error(['message' => 'No valid cart group ID found.'], 400);
@@ -2796,7 +2800,6 @@ register_deactivation_hook(__FILE__, 'deactivate_capture_cart_cleanup');
 // Hook late into fee calculation — this survives recalcs
 add_action('woocommerce_cart_calculate_fees', 'restore_captured_optional_fees_late', 999);
 function restore_captured_optional_fees_late($cart) {
-    error_log('restore_captured_optional_fees_late triggered');
 
     $total_fees = 0;
     $has_restored = false;
@@ -2809,7 +2812,7 @@ function restore_captured_optional_fees_late($cart) {
             if (!$processed) {
                 $total_fees = floatval($item['cart_metadata']['captured_optional_fees'] ?? 0);
                 $processed = true;
-                error_log("Using captured optional fees from first restored item: £{$total_fees}");
+                //error_log("Using captured optional fees from first restored item: £{$total_fees}");
             }
         }
     }
@@ -2855,7 +2858,7 @@ function force_cart_recalc_on_load() {
     WC()->cart->calculate_fees();     // This triggers restore_captured_optional_fees_late
     WC()->cart->calculate_totals();
 
-    error_log('Forced cart recalc on cart page load');
+    //error_log('Forced cart recalc on cart page load');
     
 }
 // Page-load hook: force recalc to trigger the above
