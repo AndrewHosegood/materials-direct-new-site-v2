@@ -131,48 +131,6 @@ function view_options_content() {
                 </div>
                 <!-- End assign an Operator -->
 
-                <!-- Assign an Operator -->
-                <!--
-                <div class="md-calendar-shipments-admin-page__checks-content-col-options">
-                    <div class="flex-wrap width-100 mb-2" style="align-items: flex-end;">
-                        <span class="md-calendar-shipments-admin-page__assigned width-100 mb-2"><i class="fa-solid fa-user-plus md-calendar-shipments-admin-page__icon-assigned"></i> Add An Operator</span>
-                        <div style="width:auto; display: inline-block; margin-right: 1rem;">
-                            <label class="md-calendar-shipments-admin-page__label-fw">Operator Name</label>
-                            <input type="text" value="" placeholder="Add Here" class="md-calendar-shipments-admin-page__input-3">
-                        </div>
-                        <div style="width:auto; display: inline-block; margin-right: 1rem;">
-                            <label class="md-calendar-shipments-admin-page__label-fw">Operator Email</label>
-                            <input type="text" value="" placeholder="Add Here" class="md-calendar-shipments-admin-page__input-3">
-                        </div>
-                        <button class="md-calendar-shipments-admin-page__btn">Add</button>
-                    </div>
-
-                    <table class="md-calendar-shipments-admin-page__options-table width-100">
-                        <tr>
-                            <th>Operator Name</th>
-                            <th>Operator Email</th>
-                            <th></th>
-                        </tr>
-                        <tr style="background: #f1f0f0;">
-                            <td>Operator One</td>
-                            <td>someone@somewhere.com</td>
-                            <td><i class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon"></i></td>
-                        </tr>
-                        <tr>
-                            <td>Operator Two</td>
-                            <td>someone@somewhere.com</td>
-                            <td><i class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon"></i></td>
-                        </tr>
-                        <tr style="background: #f1f0f0;">
-                            <td>Operator One</td>
-                            <td>someone@somewhere.com</td>
-                            <td><i class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon"></i></td>
-                        </tr>
-                    </table>
-                </div>
-                -->
-                <!-- End assign an Operator-->
-
 
                  
                 <!-- Assign a Machine -->
@@ -326,7 +284,29 @@ function view_options_content() {
                                             ?>
                                         </td>
 
-                                        <td>-</td>
+                                        <!-- <td>-</td> -->
+                                         <?php
+                                            $service_status = md_calendar_machine_service_status(
+                                                $machine['next_service_date']
+                                            );
+                                        ?>
+
+                                        <td>
+                                            <span class="md-calendar-machine-status md-calendar-machine-status--<?php echo esc_attr( $service_status['status'] ); ?>">
+
+                                                    <?php if ( in_array( $service_status['status'], array( 'overdue', 'invalid' ), true ) ) : ?>
+
+                                                        <i class="fa-solid fa-circle-xmark"></i>
+
+                                                    <?php elseif ( in_array( $service_status['status'], array( 'soon', 'today' ), true ) ) : ?>
+
+                                                        <i class="fa-solid fa-circle-info"></i>
+
+                                                    <?php endif; ?>
+                                                    
+                                                <?php echo esc_html( $service_status['message'] ); ?>
+                                            </span>
+                                        </td>
 
                                         <td>
                                             <a href="mailto:<?php echo esc_attr( $machine['service_company_email'] ); ?>">
@@ -347,8 +327,7 @@ function view_options_content() {
                                             <button type="button"
                                                     class="md-calendar-machine-delete"
                                                     data-machine-id="<?php echo esc_attr( $machine['id'] ); ?>"
-                                                    title="Delete Machine"
-                                                    disabled>
+                                                    title="Delete Machine">
                                                 <i class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon"></i>
                                             </button>
                                         </td>

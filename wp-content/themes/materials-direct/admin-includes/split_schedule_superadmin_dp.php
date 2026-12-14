@@ -1,6 +1,21 @@
 <?php
 function view_superadmin_content() {
 
+    /*
+     * Only WordPress Administrators who are assigned
+     * Calendar Superadmin status can access this section.
+     */
+
+    $current_user = wp_get_current_user();
+
+    if (
+        ! in_array( 'administrator', (array) $current_user->roles, true ) ||
+        ! current_user_can( 'manage_options' ) ||
+        ! md_is_calendar_superadmin()
+    ) {
+        return;
+    }
+
     $superadmins = get_users( array(
         'meta_key'   => '_md_calendar_superadmin',
         'meta_value' => '1',
@@ -113,11 +128,28 @@ function view_superadmin_content() {
                                 <?php echo esc_html( $superadmin->user_email ); ?>
                             </a>
 
-                            <i
-                                class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon md-calendar-superadmin-delete"
-                                data-user-id="<?php echo esc_attr( $superadmin->ID ); ?>"
-                                title="Remove Superadmin"
-                            ></i>
+                            <?php if (
+                                strcasecmp(
+                                    $superadmin->user_email,
+                                    'andrewh@materials-direct.com'
+                                ) === 0
+                            ) : ?>
+
+                                <i
+                                    class="fa-solid fa-lock md-calendar-shipments-admin-page__message-submitted-icon md-calendar-superadmin-protected"
+                                    title="Protected developer account - cannot be removed"
+                                    aria-label="Protected developer account"
+                                ></i>
+
+                            <?php else : ?>
+
+                                <i
+                                    class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon md-calendar-superadmin-delete"
+                                    data-user-id="<?php echo esc_attr( $superadmin->ID ); ?>"
+                                    title="Remove Superadmin"
+                                ></i>
+
+                            <?php endif; ?>
 
                         </div>
 

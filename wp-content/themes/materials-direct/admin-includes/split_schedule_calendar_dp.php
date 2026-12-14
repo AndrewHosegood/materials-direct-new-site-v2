@@ -20,23 +20,37 @@ function register_calendar() {
         'view_admin_content'
     );
 
-    add_submenu_page(
-        'custompage',
-        'View Options',
-        'View Options',
-        'manage_woocommerce',
-        'view_options',
-        'view_options_content'
-    );
+    if ( md_is_calendar_superadmin() ) {
 
-    add_submenu_page(
-        'custompage',
-        'View Superadmin',
-        'View Superadmin',
-        'manage_woocommerce',
-        'view_superadmin',
-        'view_superadmin_content'
-    );
+        add_submenu_page(
+            'custompage',
+            'View Options',
+            'View Options',
+            'manage_woocommerce',
+            'view_options',
+            'view_options_content'
+        );
+
+    }
+
+    $current_user = wp_get_current_user();
+
+    if (
+        in_array( 'administrator', (array) $current_user->roles, true ) &&
+        current_user_can( 'manage_options' ) &&
+        md_is_calendar_superadmin()
+    ) {
+
+        add_submenu_page(
+            'custompage',
+            'View Superadmin',
+            'View Superadmin',
+            'manage_woocommerce',
+            'view_superadmin',
+            'view_superadmin_content'
+        );
+
+    }
 
     add_submenu_page(
         null,

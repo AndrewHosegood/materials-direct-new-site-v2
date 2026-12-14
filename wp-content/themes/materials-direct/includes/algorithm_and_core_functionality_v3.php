@@ -260,7 +260,7 @@ function exponentialDecay($A, $k, $t) {
 
 function linearDecay($t2, $initialCost, $startQuantity) {
     return max(
-        0, $initialCost * (100 - $t2) / 99
+        0, $initialCost * (100000 - $t2) / 99999
     );
 }
 
@@ -442,7 +442,7 @@ function calculate_product_price($product_id, $width, $length, $qty, $discount_r
     $costFactorResult = exponentialDecay($A, $k, $t);
 
     
-    $initialCost = 5;       // Maximum Cost Factor possible
+    $initialCost = 10;       // Maximum Cost Factor possible
     $startQuantity = 1;   // Decay Rate
     $t2 = $qty;      // mm2 of part
 
@@ -453,7 +453,7 @@ function calculate_product_price($product_id, $width, $length, $qty, $discount_r
     // End Codys algorith
 
     //$finalPppOnAva = $ppp + $costFactorResult;
-    $finalPppOnAva = $ppp + $costFactorResult + $setupCost;
+    $finalPppOnAva = $ppp + $costFactorResult + ($setupCost / $qty );
 
     
     if($shape_type ==="stock-sheets"){
@@ -3056,7 +3056,11 @@ function init_custom_shipping_method() {
                 $oversize_surcharge = 0;
 
                 foreach ($cart->get_cart() as $cart_item) {
+
                     $product_id = $cart_item['product_id'];
+                    $shape_type = $cart_item['custom_inputs']['shape_type'] ?? '';
+
+                    //error_log(print_r($cart_item), true);
                     
                     // Check ACF field (Disable Oversize Surcharge For This Product) - if checked, skip surcharge for this product
                     $disable_oversize_surcharge = get_field('disable_oversize_surcharge', $product_id);
@@ -3086,8 +3090,13 @@ function init_custom_shipping_method() {
 
                     if ($oversize_surcharge_parts) {
                         error_log("Oversize Surcharge Parts is triggered:" . $oversize_surcharge_parts);
-                        If (($width < 955 && $length >= 1000) || ($width >= 1000 || $length < 955)) {
+                        error_log('GET ITEM DATA 2');
+                        error_log($shape_type);
+                        if (($width < 955 && $length >= 1000) || ($width >= 1000 || $length < 955 && $shape_type === 'square-rectangle')) {
+                            // && tab selected is square rectangle. ^ on line above after brackets
                             error_log("Special case surcharge is triggered");
+                            error_log('GET ITEM DATA 3');
+                            error_log($shape_type);
                             $oversize_surcharge = 0;
                         } else {
                             if ($width >= 1000 || $length >= 1000) {

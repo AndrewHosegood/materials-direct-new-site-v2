@@ -213,9 +213,9 @@ function materials_direct_admin_assets( $hook_suffix ) {
     $allowed_pages = array(
         'admin_page_shipment_details',
         'calendar_page_view_admin',
-		'calendar_page_view_options',
+        'calendar_page_view_options',
         'toplevel_page_custompage',
-		'calendar_page_view_superadmin',
+        'calendar_page_view_superadmin',
     );
 
     // Stop if this is not one of our custom admin pages.
@@ -256,44 +256,241 @@ function materials_direct_admin_assets( $hook_suffix ) {
 
     if ( file_exists( $js_file ) ) {
 
-		wp_enqueue_script(
-			'materials-direct-admin',
-			get_template_directory_uri() . '/js/admin-js.js',
-			array( 'jquery' ),
-			filemtime( $js_file ),
-			true
-		);
+        wp_enqueue_script(
+            'materials-direct-admin',
+            get_template_directory_uri() . '/js/admin-js.js',
+            array( 'jquery' ),
+            filemtime( $js_file ),
+            true
+        );
 
-		wp_localize_script(
-			'materials-direct-admin',
-			'mdCalendarSuperadmin',
-			array(
-				'ajax_url' => admin_url( 'admin-ajax.php' ),
-				'nonce'    => wp_create_nonce( 'md_calendar_superadmin_nonce' ),
-			)
-		);
+		if ('admin_page_shipment_details' === $hook_suffix && md_is_calendar_superadmin()) {
 
-		wp_localize_script(
-			'materials-direct-admin',
-			'mdCalendarOperator',
-			array(
-				'ajax_url' => admin_url( 'admin-ajax.php' ),
-				'nonce'    => wp_create_nonce( 'md_calendar_operator_nonce' ),
-			)
-		);
+			wp_localize_script(
+				'materials-direct-admin',
+				'mdCalendarShipmentAssignment',
+				array(
+					'ajax_url' => admin_url( 'admin-ajax.php' ),
+					'nonce'    => wp_create_nonce(
+						'md_calendar_shipment_assignment_nonce'
+					),
+				)
+			);
+		}
 
-		wp_localize_script(
-			'materials-direct-admin',
-			'mdCalendarMachine',
-			array(
-				'ajax_url' => admin_url( 'admin-ajax.php' ),
-				'nonce'    => wp_create_nonce( 'md_calendar_machine_nonce' ),
-			)
-		);
+		/*
+		* Section 2 and Section 3 AJAX configuration.
+		*
+		* Section 2:
+		* Registered Calendar Operators only.
+		*
+		* Section 3:
+		* All eligible Administrators and Shop Managers.
+		*
+		* Individual Section 3 operations remain protected
+		* by their own server-side permission checks.
+		*/
+		if (
+			'admin_page_shipment_details' === $hook_suffix &&
+			current_user_can( 'manage_woocommerce' )
+		) {
+
+			$current_user = wp_get_current_user();
+
+			$allowed_roles = array(
+				'administrator',
+				'shop_manager'
+			);
+
+			$has_allowed_role = ! empty(
+				array_intersect(
+					$allowed_roles,
+					(array) $current_user->roles
+				)
+			);
+
+			if ( $has_allowed_role ) {
+
+				/*
+				* Determine whether the current user
+				* is a registered Calendar Operator.
+				*/
+				$is_calendar_operator = (
+					1 === (int) get_user_meta(
+						$current_user->ID,
+						'_md_calendar_operator',
+						true
+					)
+				);
+
+				/*
+				* Section 2 AJAX configuration.
+				*
+				* Retain the existing registered
+				* Calendar Operator restriction.
+				*/
+				if ( $is_calendar_operator ) {
+
+					wp_localize_script(
+						'materials-direct-admin',
+						'mdCalendarSection2',
+						array(
+							'ajax_url' => admin_url(
+								'admin-ajax.php'
+							),
+							'nonce' => wp_create_nonce(
+								'md_calendar_section_2_nonce'
+							)
+						)
+					);
+
+				}
+
+				/*
+				* Section 3 AJAX configuration.
+				*
+				* Available to Administrators and
+				* Shop Managers regardless of their
+				* Calendar Operator registration.
+				*
+				* This does not grant permission to
+				* answer, approve, Undo or manage
+				* concessions.
+				*/
+				wp_localize_script(
+					'materials-direct-admin',
+					'mdCalendarSection3',
+					array(
+						'ajax_url' => admin_url(
+							'admin-ajax.php'
+						),
+						'nonce' => wp_create_nonce(
+							'md_calendar_section_3_nonce'
+						)
+					)
+				);
+
+			}
+
+		}		
+
+		/*
+		if ('admin_page_shipment_details' === $hook_suffix && current_user_can( 'manage_woocommerce' )) {
+
+			$current_user = wp_get_current_user();
+
+			if (
+				array_intersect(
+					array(
+						'administrator',
+						'shop_manager',
+					),
+					(array) $current_user->roles
+				) &&
+				1 === (int) get_user_meta(
+					$current_user->ID,
+					'_md_calendar_operator',
+					true
+				)
+			) {
+
+				wp_localize_script(
+					'materials-direct-admin',
+					'mdCalendarSection2',
+					array(
+						'ajax_url' => admin_url(
+							'admin-ajax.php'
+						),
+						'nonce' => wp_create_nonce(
+							'md_calendar_section_2_nonce'
+						),
+					)
+				);
+
+				wp_localize_script(
+					'materials-direct-admin',
+					'mdCalendarSection3',
+					array(
+						'ajax_url' => admin_url( 'admin-ajax.php' ),
+						'nonce'    => wp_create_nonce(
+							'md_calendar_section_3_nonce'
+						)
+					)
+				);
+
+			}
+
+		}
+		*/
+
+        if ( 'calendar_page_view_superadmin' === $hook_suffix ) {
+
+            $current_user = wp_get_current_user();
+
+            if (
+                in_array(
+                    'administrator',
+                    (array) $current_user->roles,
+                    true
+                ) &&
+                current_user_can( 'manage_options' ) &&
+                md_is_calendar_superadmin()
+            ) {
+
+                wp_localize_script(
+                    'materials-direct-admin',
+                    'mdCalendarSuperadmin',
+                    array(
+                        'ajax_url' => admin_url( 'admin-ajax.php' ),
+                        'nonce'    => wp_create_nonce(
+                            'md_calendar_superadmin_nonce'
+                        ),
+                    )
+                );
+
+            }
+
+        }
+
+        /*
+         * Operator and Machine AJAX configuration.
+         *
+         * Only available on the View Options page
+         * to assigned Calendar Superadmins.
+         */
+        if (
+            'calendar_page_view_options' === $hook_suffix &&
+            md_is_calendar_superadmin()
+        ) {
+
+            wp_localize_script(
+                'materials-direct-admin',
+                'mdCalendarOperator',
+                array(
+                    'ajax_url' => admin_url( 'admin-ajax.php' ),
+                    'nonce'    => wp_create_nonce(
+                        'md_calendar_operator_nonce'
+                    ),
+                )
+            );
+
+            wp_localize_script(
+                'materials-direct-admin',
+                'mdCalendarMachine',
+                array(
+                    'ajax_url' => admin_url( 'admin-ajax.php' ),
+                    'nonce'    => wp_create_nonce(
+                        'md_calendar_machine_nonce'
+                    ),
+                )
+            );
+
+        }
 
     }
 
 }
+
 add_action( 'admin_enqueue_scripts', 'materials_direct_admin_assets' );
 
 
@@ -791,15 +988,17 @@ require_once('includes/send-admin-confirmation-email-for-credit-account-order.ph
 require_once('includes/send-customer-confirmation-email-for-credit-account-order.php'); // send woocommerce customer confirmation email for a delivery options order
 require_once('includes/dedicated-delivery-options-order-acknowledgement-email.php'); // set up a custom email class for delivery options emails
 require_once('includes/add_split_schedule_status_to_woocommerce_orders.php');
-
+/* Calendar V2 */
 require_once('admin-includes/split_schedule_calendar_dp.php');
 require_once('admin-includes/split_schedule_admin_dp.php');
 require_once('admin-includes/split_schedule_admin_detail_dp.php');
 require_once('admin-includes/split_schedule_admin_options_dp.php');
 require_once('admin-includes/split_schedule_superadmin_dp.php');
-require_once('admin-includes/superadmin_ajax_handler.php');
-require_once('admin-includes/superadmin_checker.php');
-
+require_once('admin-includes/superadmin_ajax_handler.php'); // Ajax handlers for superadmin and options
+require_once('admin-includes/superadmin_checker.php'); // check if logged in user is superadmin
+require_once('admin-includes/machine-service-reminders.php'); // cron task for sending serevice email reminders 42 days before due date
+require_once('admin-includes/calendar-shipment-workflow-functions.php');
+/* End Calendar V2 */
 require_once('includes/admin-email-split-schedule-data-v5.php');
 require_once('includes/enqueue-ajax-for-calendar-admin.php'); // Enqueue ajax for calendar admin *
 require_once('includes/ajax-for-calendar-admin-new.php'); // Enqueue ajax for calendar admin *

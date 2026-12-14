@@ -17,11 +17,11 @@
         margin-bottom: 1rem; 
         font-weight: bold; 
         font-size: 1rem;
-        min-width: 1500px;
+        // min-width: 1450px;
     }
     &__panel-flex {
         display: flex;
-        min-width: 1500px;
+        // min-width: 1450px;
     }
     &__assigned {
         font-size: 1.05rem;
@@ -29,6 +29,7 @@
         display: block;
     }
     &__icon-assigned {
+        font-size: 1.3rem;
         color: variables.$blue;
     }
     &__order {
@@ -36,8 +37,9 @@
         font-size: 1.35rem;
     }
     &__order-heading {
-            font-size: 1.07rem;
-            line-height: 1.5rem;
+        font-size: 1.07rem;
+        line-height: 1.5rem;
+        margin-top: 0.35rem;
     }
     &__checks-heading {
         margin: 0 0 1rem 0;
@@ -149,9 +151,10 @@
     }
     &__checks-submit {
         min-height: 60px;
-        width: 78px;
+        width: 82px;
         padding: 0.7rem 1.1rem;
         display:flex;
+        flex-wrap: wrap;
         align-items: center;
         border-left: 1px solid variables.$light-grey;
     }
@@ -181,7 +184,16 @@
         border-bottom: 1px solid variables.$light-grey;
     }
     &__btn {
+        width: 100%;
         background: variables.$blue;
+        color: #fff;
+        border: 0;
+        font-size: 0.73rem;
+        padding: 0.49rem 0.8rem;
+        border-radius: 2px;
+    }
+    &__btn-red {
+        background: red;
         color: #fff;
         border: 0;
         font-size: 0.73rem;
@@ -198,6 +210,7 @@
     }
     &__btn-save-container {
         display: flex;
+        flex-wrap: wrap;
         width: 100%;
     }
     &__btn-save {
@@ -208,7 +221,10 @@
         padding: .7rem 1.2rem;
         border: 1px solid variables.$blue;
         border-radius: 2px;
-        margin: 0 0 0 auto;
+        margin: 0 auto 0 0;
+        @include breakpoints.desktop {
+            margin: 0 0 0 auto;
+        }
         transition: background 0.1s ease-in;
     }
     &__btn-save:hover {
@@ -255,6 +271,10 @@
     &__checks-content-title-block {
         display: block;
         margin: 0 0 0.3rem 0;
+    }
+    &__checks-content-col-20 {
+        width: 18%;
+        margin-right: 2%;
     }
     &__checks-content-col-25 {
         width: 23%;
@@ -348,13 +368,14 @@
         border-color: transparent;
     }
     &__message-alert {
+        font-size: 0.79rem;
         position: relative;
         padding-left: 25px;
         background: #f7efef;
         color: red;
         padding: .3rem .7rem .3rem 1.5rem;
         display: inline-block;
-        margin: 0 0 .2rem 0;
+        margin: .4rem 0 .2rem 0;
         font-weight: 400;
         border: 1px solid red;
     }
@@ -372,11 +393,12 @@
         margin-left: 0.3rem;
     }
     &__message-submitted {
+        font-size: 0.79rem;
         background: variables.$mid-pale-grey;
         color: black;
         padding: .3rem .7rem;
         display: inline-block;
-        margin: 0 0 0.2rem 0;
+        margin: 0 0.5rem 0.2rem 0;
         font-weight: normal;
     }
     &__message-submitted-icon {
@@ -388,7 +410,7 @@
     }
     &__shipments-header {
         display: flex;
-        margin-top: 2rem;
+        margin-top: 0.2rem;
     }
     &__checkbox-shipment-override {
         font-size: 0.9rem;
@@ -399,8 +421,8 @@
     &__critical-information {
         display: flex;
         flex-wrap:wrap;
-        max-width: 1500px;
-        min-width: 1400px;
+        // max-width: 1500px;
+        // min-width: 1400px;
         z-index: 0;
         background-color: #dde9ff;
         padding: 0.6rem 0.8rem;
@@ -413,7 +435,7 @@
     }
     &__critical-btn {
         background: variables.$blue;
-        width: 4.5%;
+        width: 5.2%;
         color: white;
         display: inline-block;
         border: 0;
@@ -452,23 +474,12 @@
         margin-top: 1rem;
         margin-right:1rem;
     }
-    &__toggle-icon {
-        margin-right: -0.4rem;
-        margin-left: auto !important;
-    }
     &__container {
         padding: 24px;
     }
     &__container.hide {
         display: none;
     }
-    // &__options-list-grey {
-    //     display: flex;
-    //     align-items: stretch;
-    //     width: 100%;
-    //     padding:0.28rem 0;
-    //     background: variables.$pale-grey;
-    // }
     &__options-list-white {
         display: flex;
         align-items: stretch;
@@ -524,6 +535,7 @@
         padding: 24px 24px 7px 24px; 
         display: flex;
         flex-wrap: wrap; 
+        align-items: flex-start;
         border-bottom: 1px solid #c3c4c7;
     }
     &__toggle-view.hide {
@@ -598,6 +610,30 @@
         text-align:left;
         padding: 0.4rem;
     }
+    &__order-shipments {
+        color: white;
+        background: variables.$blue;
+        display: inline;
+        border-radius: 0.3rem;
+        padding: 0.2rem 0.5rem;
+        line-height: 1rem;
+        margin: 0 1rem 0 auto;
+        font-size: 0.86rem;
+    }
+    &__address {
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: normal;
+        margin-top: 0.5rem;
+        margin-bottom: 0rem;
+    }
+    &__address-main-heading {
+        margin: 0.6rem 0;
+    }
+    &__address-heading {
+        margin-bottom: 0rem;
+        margin-top: 0.7rem;
+    }
     & .yes {
         margin-right: 0.8rem;
     }
@@ -634,6 +670,12 @@
 .mb-2 {
     margin-bottom: 20px;
 }
+.mb-3 {
+    margin-bottom: 30px;
+}
+.mb-4 {
+    margin-bottom: 40px;
+}
 .mt-0 {
     margin-top: 0px;
 }
@@ -642,6 +684,12 @@
 }
 .mt-2 {
     margin-top: 20px;
+}
+.mt-3 {
+    margin-top: 30px;
+}
+.mt-4 {
+    margin-top: 40px;
 }
 .pt-0 {
     padding-top: 0px;
@@ -790,6 +838,30 @@
 
 .fc .fc-view-harness {
     background: white;
+}
+#postbox-toggle-1 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: 0 !important;
+}
+#postbox-toggle-2 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: auto !important;
+}
+#postbox-toggle-3 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: auto !important;
+}
+#postbox-toggle-4 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: auto !important;
+}
+#postbox-toggle-5 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: auto !important;
+}
+#postbox-toggle-6 .md-calendar-shipments-admin-page__toggle-icon {
+        margin-right: -.4rem;
+        margin-left: auto !important;
 }
 .modal {
     display: none;
@@ -1082,6 +1154,15 @@ margin-right: 20px;
         background: variables.$pale-grey;
 }
 
+.md-calendar-superadmin-protected {
+    color: #777;
+    cursor: default;
+}
+
+.md-calendar-superadmin-protected:hover {
+    color: #777;
+    cursor: default;
+}
 /* Calendar Superadmin email suggestions */
 
 
@@ -1210,3 +1291,159 @@ margin-right: 20px;
 }
 
 /* Calendar V2 - Inline Machine Editing */
+
+
+
+/* Calendar V2 - Machine Service Status Messages */
+
+.md-calendar-machine-status {
+    display: inline-block;
+    font-weight: 600;
+}
+
+.md-calendar-machine-status--normal {
+    color: inherit;
+    font-weight: 400;
+}
+
+.md-calendar-machine-status--soon {
+    color: #b36b00;
+}
+
+.md-calendar-machine-status--today {
+    color: #b36b00;
+}
+
+.md-calendar-machine-status--overdue {
+    color: #d63638;
+}
+
+.md-calendar-machine-status--invalid {
+    color: #d63638;
+}
+.md-calendar-machine-status i {
+    margin-right: 7px;
+}
+#md-calendar-assigned-machine {
+    color: variables.$blue;
+}
+#md-calendar-assigned-operator {
+    color: variables.$blue;
+}
+#md-calendar-shipment-machine, #md-calendar-save-machine-assignment, #md-calendar-cancel-machine-assignment {
+    min-height: 31px;
+    height: 31px;
+    line-height: 15px;
+}
+#md-calendar-shipment-machine:focus {
+    outline: 0;
+    border: 0;
+}
+#md-calendar-shipment-machine:focus-visible {
+    outline: 0;
+    border: 0;
+}
+#md-calendar-shipment-operator, #md-calendar-save-operator-assignment, #md-calendar-cancel-operator-assignment {
+    min-height: 31px;
+    height: 31px;
+    line-height: 15px;
+}
+#md-calendar-shipment-operator:focus {
+    outline: 0;
+    border: 0;
+}
+#md-calendar-shipment-operator:focus-visible {
+    outline: 0;
+    border: 0;
+}
+/* Calendar V2 - Machine Service Status Messages */
+
+/* Calendar V2 - Section 2 */
+#md-calendar-section-2-message.md-calendar-section-2-warning {
+
+    color: #c77700;
+    font-weight: 600;
+
+    &::before {
+        content: "\f05a";
+        font-family: "Font Awesome 6 Free";
+        font-weight: 900;
+        font-style: normal;
+        display: inline-block;
+        margin-right: 8px;
+    }
+
+}
+
+#md-calendar-section-2-message.md-calendar-section-2-success {
+
+    color: #198754;
+    font-weight: 600;
+
+    &::before {
+        content: "\f058";
+        font-family: "Font Awesome 6 Free";
+        font-weight: 900;
+        font-style: normal;
+        display: inline-block;
+        margin-right: 8px;
+    }
+
+}
+
+#md-calendar-section-2-message.md-calendar-section-2-error {
+
+    color: #b32d2e;
+    font-weight: 600;
+
+}
+
+#md-calendar-section-2-message.md-calendar-section-2-permission {
+
+    color: #000;
+    font-weight: 600;
+
+    &::before {
+        content: "\f05a";
+        font-family: "Font Awesome 6 Free";
+        font-weight: 900;
+        font-style: normal;
+        display: inline-block;
+        margin-right: 3px;
+    }
+
+}
+
+#md-calendar-section-2-save,
+#md-calendar-critical-information-accept {
+
+    opacity: 1;
+    transition: opacity 0.2s ease;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+}
+/* Calendar V2 - Section 2 */
+
+/* Calendar V2 - Section 3 */
+#md-calendar-section-3-save,
+#md-calendar-critical-information-accept {
+
+    opacity: 1;
+    transition: opacity 0.2s ease;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+}
+#md-calendar-section-3-message {
+    width: 100%;
+    text-align: right;
+    margin-top: 0.7rem;
+}
+/* Calendar V2 - Section 3 */

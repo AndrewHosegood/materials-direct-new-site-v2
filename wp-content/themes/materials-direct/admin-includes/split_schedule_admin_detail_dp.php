@@ -1,66 +1,216 @@
 <?php
 function shipment_details_content() {
 
-    //error_log('SHIPMENT DETAILS CALLBACK REACHED');
-
     global $wpdb;
 
+    /*
+     * Verify access permissions.
+     */
+    if ( ! current_user_can( 'manage_woocommerce' ) ) {
+
+        wp_die(
+            esc_html( 'You do not have permission to view this page.' ),
+            '',
+            array( 'response' => 403 )
+        );
+
+    }
+
+    /*
+     * Shipment database table.
+     */
     $table_name = $wpdb->prefix . 'split_schedule_orders';
 
-    $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
+    /*
+     * Validate the shipment ID.
+     */
+    $id = (
+        isset( $_GET['id'] ) &&
+        is_string( $_GET['id'] )
+    )
+        ? filter_var(
+            wp_unslash( $_GET['id'] ),
+            FILTER_VALIDATE_INT,
+            array(
+                'options' => array(
+                    'min_range' => 1,
+                ),
+            )
+        )
+        : false;
 
-    if (!$id) {
+    if ( false === $id ) {
+
         echo '<div class="wrap">';
         echo '<h1>Shipment Details</h1>';
         echo '<p>Invalid shipment ID.</p>';
         echo '</div>';
+
         return;
+
     }
 
+    /*
+     * Retrieve the existing shipment.
+     */
     $row = $wpdb->get_row(
         $wpdb->prepare(
-            "SELECT * FROM $table_name WHERE id = %d",
+            "SELECT *
+             FROM {$table_name}
+             WHERE id = %d",
             $id
         )
     );
 
-    if (!$row) {
+    /*
+     * Handle database errors.
+     */
+    if ( $wpdb->last_error ) {
+
+        echo '<div class="wrap">';
+        echo '<h1>Shipment Details</h1>';
+        echo '<p>Unable to retrieve the shipment.</p>';
+        echo '</div>';
+
+        return;
+
+    }
+
+    /*
+     * Confirm that the shipment exists.
+     */
+    if ( ! $row ) {
+
         echo '<div class="wrap md-calendar-shipments-admin-page">';
         echo '<h1>Shipment Details</h1>';
         echo '<p>Shipment not found.</p>';
         echo '</div>';
+
         return;
+
     }
+
+    /*
+     * Retrieve the Calendar V2 workflow record.
+     *
+     * Historical shipments and new incomplete shipments
+     * may not have a workflow record.
+     */
+    $workflow = md_calendar_get_shipment_workflow($id);
+
+    $workflow_error = is_wp_error( $workflow );
+
+    /*
+     * Determine whether Section 2 has been
+     * validly completed.
+     */
+    $section_2_complete = (
+        ! $workflow_error &&
+        md_calendar_is_section_2_complete(
+            $row,
+            $workflow
+        )
+    );
+
+    /*
+    * Calendar V2
+    * Task 3.8D - Establish Section 3 completion status.
+    */
+    $section_3_complete = (
+        !$workflow_error &&
+        $section_2_complete &&
+        md_calendar_is_section_3_complete($row, $workflow)
+    );
+
     ?>
 
     <div class="wrap md-calendar-shipments-admin-page meta-box-sortables">
 
-    <h1>Shipment Details</h1>
+        <h1>Shipment Details</h1>
 
-    <!-- Assigned to panel -->
-    <?php require_once('admin-detail-includes/assigned-to-panel.php'); ?>
-    <!-- End assigned to panel -->
+        <?php
 
-    <!-- Order #no panel -->
-    <?php require_once('admin-detail-includes/order-number-panel.php'); ?>
-    <!-- Order #no panel -->
+        /*
+         * SECTION 1 — Assigned To
+         *
+         * Always displayed.
+         */
+        require_once(
+            'admin-detail-includes/assigned-to-panel.php'
+        );
 
-    <!-- Pre Production Checks -->
-    <?php require_once('admin-detail-includes/pre-production-checks.php'); ?>
-    <!-- Pre Production Checks -->
+        /*
+         * SECTION 2 — Order Number
+         *
+         * Always displayed.
+         */
+        require_once(
+            'admin-detail-includes/order-number-panel.php'
+        );
 
-    <!-- Pre Production Checks -->
-    <?php require_once('admin-detail-includes/post-production-checks.php'); ?>
-    <!-- Pre Production Checks -->
+        /*
+         * SECTION 3 — Pre Production Checks
+         *
+         * Displayed only after valid Section 2 completion.
+         */
+        if ( $section_2_complete ) {
 
-    <!-- COFC's panel -->
-    <?php require_once('admin-detail-includes/cofc-panel.php'); ?>
-    <!-- End COFC's panel -->
+            require_once(
+                'admin-detail-includes/pre-production-checks.php'
+            );
 
-    <p>
-    <a href="<?php echo esc_url(admin_url('admin.php?page=view_admin')); ?>">Return</a>
-    </p>
+        }
 
-    
+        /*
+        * SECTION 4 — Post-Production Checks
+        *
+        * Displayed only after valid Section 3 completion.
+        */
+        if ( $section_3_complete ) {
 
-<?php } ?>
+            require_once(
+                'admin-detail-includes/post-production-checks.php'
+            );
+
+        }
+        
+
+        /*
+        * SECTION 5 — COFC
+        *
+        * Independent of the Operator production workflow.
+        *
+        * Only displayed to the authorised COFC user.
+        */
+        $current_user = wp_get_current_user();
+
+        if (
+            0 === strcasecmp(
+                $current_user->user_email,
+                'andrewh@materials-direct.com'
+            )
+        ) {
+
+            require_once(
+                'admin-detail-includes/cofc-panel.php'
+            );
+
+        }
+
+        ?>
+
+        <p>
+
+            <a href="<?php echo esc_url(
+                admin_url( 'admin.php?page=view_admin' )
+            ); ?>">
+                Return
+            </a>
+
+        </p>
+
+    </div>
+
+    <?php
+
+}
