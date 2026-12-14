@@ -401,7 +401,7 @@ $q7_status_icon = $q7_completed
                     style="width:54%;"
                     class="md-calendar-shipments-admin-page__checks-content-col-50"
                 >
-                    <p>Can we manufacture to this drawing?</p>
+                    <p>Is a concession needed?</p>
                 </div>
 
                 <div
@@ -422,7 +422,7 @@ $q7_status_icon = $q7_completed
                         class="yes"
                         for="md-calendar-question-7-yes"
                     >
-                        Yes
+                        No
                     </label>
 
                     <input
@@ -438,7 +438,7 @@ $q7_status_icon = $q7_completed
                         class="no"
                         for="md-calendar-question-7-no"
                     >
-                        No
+                        Yes
                     </label>
 
                 </div>

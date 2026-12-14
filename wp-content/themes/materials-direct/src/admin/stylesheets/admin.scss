@@ -435,7 +435,13 @@
     }
     &__critical-btn {
         background: variables.$blue;
-        width: 5.2%;
+        width: 15%;
+        @include breakpoints.laptop {
+            width: 9.2%;
+        }
+        @include breakpoints.desktop { 
+            width: 5.2%;
+        }
         color: white;
         display: inline-block;
         border: 0;
@@ -454,15 +460,28 @@
     }
     &__critical-content {
         font-weight: 400;
-        margin: 0 1rem 0 0;
-        max-width: 380px;
+        margin: 0 1rem 0.7rem 0;
+        max-width: 100%;
+        @include breakpoints.laptop {
+            max-width: 380px;
+            margin: 0 1rem 0 0;
+        }
         line-height: 1.2rem;
     }
     &__critical-text {
-        width: 25%;
+        width: 100%;
+        @include breakpoints.laptop {
+            width: 25%;
+        }
     }
     &__critical-textarea {
-        width: 67%;
+        width: 80%;
+        @include breakpoints.laptop {
+            width: 63%;
+        }
+        @include breakpoints.desktop {
+            width: 67%;
+        }
         overflow: scroll;
         height: 70px;
         color: red;
