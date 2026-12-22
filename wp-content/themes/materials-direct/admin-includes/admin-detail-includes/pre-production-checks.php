@@ -1,599 +1,146 @@
 <?php
-/*
- * Section 3 - Question 1.
- * Stock availability.
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * CR-01 / IMP-06 — Pre Production Checks.
+ * Version 1 evidence is displayed read-only. Version 2 uses the
+ * validated runtime and scope-specific permissions.
  */
+$cr01_version = md_calendar_get_workflow_rules_version( $workflow );
+$cr01_error = '';
+$cr01_runtime = null;
+$cr01_records = array();
+$cr01_states = array();
+$cr01_permissions = array();
+$cr01_data = array();
+$cr01_section_complete = false;
+$cr01_can_finalize = false;
+$cr01_questions_complete = false;
 
-$q1_assignment_revision = (string) $row->assignment_revision;
-
-$q1_record = md_calendar_get_pre_production_check(
-    (int) $row->id,
-    $q1_assignment_revision,
-    1
-);
-
-$q1_state = md_calendar_get_standard_check_state(
-    $q1_record
-);
-
-$q1_answer_data = md_calendar_get_pre_production_answer_data(
-    $q1_record
-);
-
-/*
- * Default question state.
- */
-$q1_error = '';
-
-$q1_answer = '';
-
-$q1_answer_token = '';
-
-$q1_completed = false;
-
-$q1_approved = false;
-
-$q1_can_answer = false;
-
-$q1_can_undo = false;
-
-$q1_can_approve = false;
-
-$q1_notification_status = '';
-
-$q1_notification_warning = '';
-
-$q1_message = '';
-
-/*
- * Check for database or question state errors.
- */
-if ( is_wp_error( $q1_state ) ) {
-
-    $q1_error = $q1_state->get_error_message();
-
-} elseif ( is_wp_error( $q1_answer_data ) ) {
-
-    $q1_error = $q1_answer_data->get_error_message();
-
-} else {
-
-    /*
-     * Retrieve the saved question state.
-     */
-    $q1_answer = $q1_state['answer'];
-
-    $q1_answer_token = $q1_state['answer_token'];
-
-    $q1_completed = $q1_state['completed'];
-
-    $q1_approved = $q1_state['approved'];
-
-    /*
-     * Retrieve current user permissions.
-     */
-    $q1_permissions =
-        md_calendar_get_standard_check_permissions(
-            $row,
-            $q1_record,
-            $q1_state
+if ( is_wp_error( $cr01_version ) ) {
+    $cr01_error = $cr01_version->get_error_message();
+} elseif (
+    0 !== md_calendar_get_legacy_shipment_type( $row ) ||
+    ! md_calendar_has_section_2_completion_evidence( $row, $workflow )
+) {
+    $cr01_error = 'This shipment is not eligible to display ordinary pre-production checks.';
+} elseif ( 2 === $cr01_version ) {
+    $cr01_runtime = md_calendar_get_v2_pre_production_runtime( $row, $workflow );
+    if ( is_wp_error( $cr01_runtime ) ) {
+        $cr01_error = $cr01_runtime->get_error_message();
+    } else {
+        $cr01_records = $cr01_runtime['records'];
+        $cr01_states = $cr01_runtime['states'];
+        $cr01_section_complete = $cr01_runtime['locks']['section_3_complete'];
+        for ( $cr01_q = 1; $cr01_q <= 8; $cr01_q++ ) {
+            if ( 7 === $cr01_q ) {
+                $cr01_permissions[$cr01_q] = md_calendar_build_v2_manufacturing_check_permissions( $row, $cr01_runtime );
+            } elseif ( 8 === $cr01_q ) {
+                $cr01_permissions[$cr01_q] = md_calendar_build_v2_materials_check_permissions( $row, $cr01_runtime );
+            } else {
+                $cr01_permissions[$cr01_q] = md_calendar_build_v2_standard_check_permissions( $row, $cr01_runtime, $cr01_q );
+            }
+        }
+        $cr01_can_finalize = (
+            md_calendar_can_use_v2_permission_runtime( $row, $cr01_runtime ) &&
+            md_calendar_is_assigned_operator( $row ) &&
+            ! md_calendar_has_section_3_audit_fields( $workflow )
         );
-
-    $q1_can_answer = $q1_permissions['can_answer'];
-
-    $q1_can_undo = $q1_permissions['can_undo'];
-
-    $q1_can_approve = $q1_permissions['can_approve'];
-
-    /*
-     * Prevent editing after Section 3 completion.
-     */
-    $q1_section_3_complete = (
-        ! empty( $workflow->section_3_completed_at ) &&
-        (string) $workflow->section_3_assignment_revision ===
-        $q1_assignment_revision
-    );
-
-    if (
-        ! $section_2_complete ||
-        $q1_section_3_complete
-    ) {
-
-        $q1_can_answer = false;
-
-        $q1_can_undo = false;
-
-        $q1_can_approve = false;
+        $cr01_questions_complete = (
+            true === ( $cr01_runtime['evidence']['all_complete'] ?? false ) &&
+            0 === $cr01_states[7]['pending_concession_count'] &&
+            ! $cr01_states[7]['manufacturing_reassessment_required']
+        );
     }
-
-    /*
-     * Retrieve notification history.
-     */
-    $q1_notification_status = isset(
-        $q1_answer_data['notification_status']
-    )
-        ? $q1_answer_data['notification_status']
-        : '';
-
-    /*
-     * Persistent notification warnings.
-     */
-    if ( 'failed' === $q1_notification_status ) {
-
-        $q1_notification_warning =
-            'The stock shortage email could not be sent. Please contact a Calendar Superadmin.';
-
-    } elseif ( 'pending' === $q1_notification_status ) {
-
-        $q1_notification_warning =
-            'The stock shortage email notification outcome has not yet been confirmed.';
-    }
-
-    /*
-     * Determine the question message.
-     */
-    if ( $q1_completed ) {
-
-        $q1_message = $q1_approved
-            ? 'Line Manager approval successfully recorded.'
-            : 'Question successfully completed.';
-
-    } elseif ( 'no' === $q1_answer ) {
-
-        $q1_message =
-            'Line Manager approval is required.';
-
-    } elseif ( ! $q1_can_answer ) {
-
-        $q1_message =
-            'Only the assigned Operator can answer this question.';
+} else {
+    $cr01_records = md_calendar_get_current_question_records( $row );
+    if ( is_wp_error( $cr01_records ) ) {
+        $cr01_error = $cr01_records->get_error_message();
+    } else {
+        for ( $cr01_q = 1; $cr01_q <= 8; $cr01_q++ ) {
+            $cr01_state = md_calendar_get_versioned_question_evidence_state(
+                $row, $workflow, $cr01_q, $cr01_records[$cr01_q]
+            );
+            if ( is_wp_error( $cr01_state ) ) {
+                $cr01_error = $cr01_state->get_error_message();
+                break;
+            }
+            $cr01_states[$cr01_q] = $cr01_state;
+            $cr01_permissions[$cr01_q] = array();
+        }
+        $cr01_section_complete = md_calendar_is_section_3_complete( $row, $workflow );
     }
 }
 
-/*
- * Determine the question colour and icon.
- */
-$q1_colour = $q1_completed
-    ? 'green'
-    : 'red';
-
-$q1_status_icon = $q1_completed
-    ? 'fa-circle-check'
-    : 'fa-circle-xmark';
-
-/*
- * Determine Line Manager approval visibility.
- */
-$q1_show_approval = (
-    'no' === $q1_answer &&
-    '' === $q1_error
+/* Saved notification details only: never send email from the renderer. */
+if ( '' === $cr01_error ) {
+    foreach ( array( 1, 7 ) as $cr01_q ) {
+        $cr01_data[$cr01_q] = md_calendar_get_pre_production_answer_data( $cr01_records[$cr01_q] );
+        if ( is_wp_error( $cr01_data[$cr01_q] ) ) {
+            $cr01_error = $cr01_data[$cr01_q]->get_error_message();
+            break;
+        }
+    }
+}
+$cr01_editable = (
+    '' === $cr01_error &&
+    2 === $cr01_version &&
+    md_calendar_can_use_v2_permission_runtime( $row, $cr01_runtime )
 );
-
 ?>
-
-
-    <!-- Pre Production Checks panel -->
-    <div id="postbox-toggle-2" class="md-calendar-shipments-admin-page__panel postbox pt-0 pb-0 pl-0 pr-0">
-        <div class="md-calendar-shipments-admin-page__toggle-view view-2">
-            <h2 class="md-calendar-shipments-admin-page__checks-heading"><strong>Pre Production Checks</strong></h2>
-            <button type="button" id="toggle-2" class="md-calendar-shipments-admin-page__toggle-icon handlediv" aria-expanded="true"><span class="toggle-indicator" aria-hidden="true"></span></button>
-        </div>
-        <div class="md-calendar-shipments-admin-page__container md-calendar-shipments-admin-page__container-2">
-        <div style="overflow:scroll; padding:0;">
-
-        <!-- Question 1 -->
-
-        <div
-            id="md-calendar-question-1"
-            class="md-calendar-shipments-admin-page__checks md-calendar-shipments-admin-page__checks-<?php echo esc_attr( $q1_colour ); ?>"
-            data-shipment-id="<?php echo esc_attr( $row->id ); ?>"
-            data-assignment-revision="<?php echo esc_attr( $q1_assignment_revision ); ?>"
-            data-question-no="1"
-            data-answer="<?php echo esc_attr( $q1_answer ); ?>"
-            data-answer-token="<?php echo esc_attr( $q1_answer_token ); ?>"
-            data-completed="<?php echo $q1_completed ? '1' : '0'; ?>"
-            data-approved="<?php echo $q1_approved ? '1' : '0'; ?>"
-            data-can-answer="<?php echo $q1_can_answer ? '1' : '0'; ?>"
-            data-can-undo="<?php echo $q1_can_undo ? '1' : '0'; ?>"
-            data-can-approve="<?php echo $q1_can_approve ? '1' : '0'; ?>"
-        >
-
-            <div
-                id="md-calendar-question-1-number"
-                class="md-calendar-shipments-admin-page__checks-number-<?php echo esc_attr( $q1_colour ); ?>"
-            >
-                1
-            </div>
-
-            <div class="md-calendar-shipments-admin-page__checks-content">
-
-                <div class="md-calendar-shipments-admin-page__checks-content-col-input">
-
-                    <div class="md-calendar-shipments-admin-page__checks-content-col-66 flex md-calendar-shipments-admin-page__max-width">
-
-                        <div class="md-calendar-shipments-admin-page__checks-content-col-50">
-
-                            <p>Do we have enough stocks to make this order?</p>
-
-                        </div>
-
-                        <div class="md-calendar-shipments-admin-page__checks-content-col-50 flex-center">
-
-                            <input
-                                type="radio"
-                                id="md-calendar-question-1-yes"
-                                name="md_calendar_question_1"
-                                value="yes"
-                                <?php checked( $q1_answer, 'yes' ); ?>
-                                <?php disabled( ! $q1_can_answer ); ?>
-                            >
-
-                            <label
-                                class="yes"
-                                for="md-calendar-question-1-yes"
-                            >
-                                Yes
-                            </label>
-
-                            <input
-                                type="radio"
-                                id="md-calendar-question-1-no"
-                                name="md_calendar_question_1"
-                                value="no"
-                                <?php checked( $q1_answer, 'no' ); ?>
-                                <?php disabled( ! $q1_can_answer ); ?>
-                            >
-
-                            <label
-                                class="no"
-                                for="md-calendar-question-1-no"
-                            >
-                                No
-                            </label>
-
-                        </div>
-
-                    </div>
-
-                    <div
-                        id="md-calendar-question-1-approval"
-                        class="md-calendar-shipments-admin-page__checks-content-col-33 flex-center"
-                    >
-
-                        <div
-                            id="md-calendar-question-1-approval-controls"
-                            class="flex-center"
-                            <?php if ( ! $q1_show_approval ) : ?>
-                                style="display: none;"
-                            <?php endif; ?>
-                        >
-
-                            <label
-                                id="md-calendar-question-1-approval-label"
-                                for="md-calendar-question-1-approval-checkbox"
-                                class="md-calendar-shipments-admin-page__lm-approval<?php echo ! $q1_can_approve ? ' disabled' : ''; ?>"
-                            >
-                                Line manager approval required:
-                            </label>
-
-                            <input
-                                type="checkbox"
-                                id="md-calendar-question-1-approval-checkbox"
-                                class="md-calendar-shipments-admin-page__checkbox"
-                                <?php checked( $q1_approved ); ?>
-                                <?php disabled( ! $q1_can_approve ); ?>
-                            >
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <div class="md-calendar-shipments-admin-page__checks-content-col-result">
-
-                    <p
-                        id="md-calendar-question-1-message"
-                        class="<?php echo $q1_completed
-                            ? 'md-calendar-shipments-admin-page__message-submitted'
-                            : 'md-calendar-shipments-admin-page__message-alert'; ?>"
-                        role="status"
-                        aria-live="polite"
-                        <?php if ( '' === $q1_message && '' === $q1_error ) : ?>
-                            style="display: none;"
-                        <?php endif; ?>
-                    >
-                        <?php echo esc_html(
-                            '' !== $q1_error
-                                ? $q1_error
-                                : $q1_message
-                        ); ?>
-                    </p>
-
-                    <p
-                        id="md-calendar-question-1-notification-warning"
-                        class="md-calendar-shipments-admin-page__message-alert"
-                        role="status"
-                        aria-live="polite"
-                        <?php if ( '' === $q1_notification_warning ) : ?>
-                            style="display: none;"
-                        <?php endif; ?>
-                    >
-                        <?php echo esc_html( $q1_notification_warning ); ?>
-                    </p>
-
-                </div>
-
-            </div>
-
-            <div class="md-calendar-shipments-admin-page__checks-submit">
-
-                <button
-                    type="button"
-                    id="md-calendar-question-1-undo"
-                    class="md-calendar-shipments-admin-page__btn-red md-calendar-question-undo width-100"
-                    <?php disabled( ! $q1_can_undo ); ?>
-                    <?php if ( ! $q1_can_undo ) : ?>
-                        style="display: none;"
-                    <?php endif; ?>
-                >
-                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Undo
-                </button>
-
-                <button
-                    type="button"
-                    id="md-calendar-question-1-submit"
-                    class="md-calendar-shipments-admin-page__btn width-100"
-                    disabled
-                >
-                    Submit
-                </button>
-
-            </div>
-
-            <div
-                id="md-calendar-question-1-status"
-                class="md-calendar-shipments-admin-page__checks-status-<?php echo esc_attr( $q1_colour ); ?>"
-            >
-                <i
-                    class="fa-solid <?php echo esc_attr( $q1_status_icon ); ?>"
-                    aria-hidden="true"
-                ></i>
-            </div>
-
-        </div>
-
-        <!-- End Question 1 -->
-
-
-        <!-- Question 2 -->
-
-        <?php
-
-        $standard_question = array(
-            'number'   => 2,
-            'title'    => 'Are the tolerances possible?',
-            'advisory' => 'Is the overall tolerance more than or equal to +/-0.15mm and is the hole tolerance more than or equal to +/-0.15mm'
-        );
-
-        require __DIR__ . '/standard-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 2 -->
-
-
-
-
-        <!-- Question 3 -->
-
-        <?php
-
-        $standard_question = array(
-            'number'   => 3,
-            'title'    => 'Does the PDF and DXF match?',
-            'advisory' => 'Drawing numbers for the PDF and DXF should match including revision numbers'
-        );
-
-        require __DIR__ . '/standard-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 3 -->
-
-
-
-
-        <!-- Question 4 -->
-
-        <?php
-
-        $standard_question = array(
-            'number'   => 4,
-            'title'    => 'Is the DXF usable?',
-            'advisory' => 'Is the DXF clean? Check for double lines and disconnected lines'
-        );
-
-        require __DIR__ . '/standard-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 4 -->
-
-
-
-        <!-- Question 5 -->
-
-        <?php
-
-        require __DIR__ . '/adhesive-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 5 -->
-
-
-
-        <!-- Question 6 -->
-
-        <?php
-
-        $standard_question = array(
-            'number'   => 6,
-            'title'    => 'Is material thickness correct?',
-            'advisory' => 'Check the SKU ordered matches thickness on drawing'
-        );
-
-        require __DIR__ . '/standard-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 6 -->
-
-
-
-        <!-- Question 7 -->
-
-        <?php
-
-        require __DIR__ . '/manufacturing-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 7 -->
-
-
-        <!-- Question 8 -->
-
-        <?php
-
-        require __DIR__ . '/materials-pre-production-check.php';
-
-        ?>
-
-        <!-- End Question 8 -->
-
-
-        <?php
-
-        /*
-        * Calendar V2 - Task 3.8B.
-        *
-        * Determine the initial Section 3 Save state.
-        */
-
-        $section_3_complete =
-            md_calendar_is_section_3_complete(
-                $row,
-                $workflow
+<div id="postbox-toggle-2" class="md-calendar-shipments-admin-page__panel postbox pt-0 pb-0 pl-0 pr-0">
+    <div class="md-calendar-shipments-admin-page__toggle-view view-2">
+        <h2 class="md-calendar-shipments-admin-page__checks-heading"><strong>Pre Production Checks</strong></h2>
+        <button type="button" id="toggle-2" class="md-calendar-shipments-admin-page__toggle-icon handlediv" aria-expanded="true"><span class="toggle-indicator" aria-hidden="true"></span></button>
+    </div>
+    <div class="md-calendar-shipments-admin-page__container md-calendar-shipments-admin-page__container-2">
+    <div style="overflow:scroll; padding:0;">
+        <?php if ( '' !== $cr01_error ) : ?>
+            <p class="md-calendar-shipments-admin-page__message-alert" role="alert"><?php echo esc_html( $cr01_error ); ?> No question operations are available. Please contact a Calendar Superadmin.</p>
+        <?php else : ?>
+            <?php if ( 1 === $cr01_version ) : ?>
+                <p class="md-calendar-shipments-admin-page__message-alert">Earlier workflow (version 1) — read-only. Existing evidence has not been converted.</p>
+            <?php elseif ( ! $cr01_editable && ! $cr01_section_complete ) : ?>
+                <p class="md-calendar-shipments-admin-page__message-alert">This workflow is currently read-only.</p>
+            <?php endif; ?>
+
+            <?php
+            $cr01_standard_questions = array(
+                1 => array( 'number' => 1, 'title' => 'Do we have enough stocks to make this order?', 'advisory' => '' ),
+                2 => array( 'number' => 2, 'title' => 'Are the tolerances possible?', 'advisory' => 'Is the overall tolerance more than or equal to +/-0.15mm and is the hole tolerance more than or equal to +/-0.15mm' ),
+                3 => array( 'number' => 3, 'title' => 'Does the PDF and DXF match?', 'advisory' => 'Drawing numbers for the PDF and DXF should match including revision numbers' ),
+                4 => array( 'number' => 4, 'title' => 'Is the DXF usable?', 'advisory' => 'Is the DXF clean? Check for double lines and disconnected lines' ),
+                6 => array( 'number' => 6, 'title' => 'Is material thickness correct?', 'advisory' => 'Check the SKU ordered matches thickness on drawing' ),
             );
-
-        /*
-        * Determine whether the current user
-        * is authorised to complete Section 3.
-        */
-        $section_3_can_complete = (
-
-            ! $section_3_complete &&
-
-            md_calendar_is_assigned_operator(
-                $row
-            ) &&
-
-            md_calendar_has_valid_assigned_operator(
-                $row
-            ) &&
-
-            md_calendar_has_valid_assigned_machine(
-                $row
-            ) &&
-
-            md_calendar_is_section_2_complete(
-                $row,
-                $workflow
-            )
-        );
-
-        /*
-        * Prevent completion if inconsistent
-        * Section 3 audit information exists.
-        */
-        if (
-            ! $section_3_complete &&
-            (
-                null !== $workflow->section_3_completed_by ||
-                null !== $workflow->section_3_completed_at ||
-                null !== $workflow->section_3_machine_id ||
-                null !== $workflow->section_3_assignment_revision
-            )
-        ) {
-            $section_3_can_complete = false;
-        }
-
-        /*
-        * Independently validate all eight questions.
-        *
-        * Reuse the consolidated validation helper
-        * introduced during Task 3.8A.
-        */
-        $section_3_questions_complete = false;
-
-        if ( $section_3_can_complete ) {
-
-            $section_3_questions_complete = (
-                true === md_calendar_validate_section_3_questions(
-                    $row
-                )
-            );
-        }
-
-        /*
-        * Establish the initial Save button state.
-        */
-        $section_3_save_enabled = (
-
-            $section_3_can_complete &&
-
-            $section_3_questions_complete &&
-
-            ! $section_3_complete
-        );
-
-        ?>
-
-        <br>
-
-        <div
-            id="md-calendar-section-3-workflow"
-            class="md-calendar-shipments-admin-page__btn-save-container"
-            data-shipment-id="<?php echo esc_attr( $row->id ); ?>"
-            data-assignment-revision="<?php echo esc_attr( $row->assignment_revision ); ?>"
-            data-can-complete="<?php echo $section_3_can_complete ? '1' : '0'; ?>"
-            data-section-complete="<?php echo $section_3_complete ? '1' : '0'; ?>"
-            data-questions-complete="<?php echo $section_3_questions_complete ? '1' : '0'; ?>"
-        >
-
-            <button
-                type="button"
-                id="md-calendar-section-3-save"
-                class="md-calendar-shipments-admin-page__btn-save"
-                <?php disabled( ! $section_3_save_enabled ); ?>
-            >
-                <?php echo $section_3_complete ? 'Saved' : 'Save'; ?>
-            </button>
-
-            <div
-                id="md-calendar-section-3-message"
-                role="status"
-                aria-live="polite"
-            ></div>
-
-        </div>
-        <!-- <br>
-        <div class="md-calendar-shipments-admin-page__btn-save-container"><button class="md-calendar-shipments-admin-page__btn-save">Save</button></div> -->
-
+            for ( $cr01_q = 1; $cr01_q <= 8; $cr01_q++ ) {
+                if ( isset( $cr01_standard_questions[$cr01_q] ) ) {
+                    $standard_question = $cr01_standard_questions[$cr01_q];
+                    require __DIR__ . '/standard-pre-production-check.php';
+                } elseif ( 5 === $cr01_q ) {
+                    require __DIR__ . '/adhesive-pre-production-check.php';
+                } elseif ( 7 === $cr01_q ) {
+                    require __DIR__ . '/manufacturing-pre-production-check.php';
+                } elseif ( 8 === $cr01_q ) {
+                    require __DIR__ . '/materials-pre-production-check.php';
+                }
+            }
+            ?>
+            <br>
+            <div id="md-calendar-section-3-workflow"
+                class="md-calendar-shipments-admin-page__btn-save-container"
+                data-workflow-version="<?php echo esc_attr( $cr01_version ); ?>"
+                data-shipment-id="<?php echo esc_attr( $row->id ); ?>"
+                data-assignment-revision="<?php echo esc_attr( $row->assignment_revision ); ?>"
+                data-can-complete="<?php echo $cr01_can_finalize ? '1' : '0'; ?>"
+                data-section-complete="<?php echo $cr01_section_complete ? '1' : '0'; ?>"
+                data-questions-complete="<?php echo $cr01_questions_complete ? '1' : '0'; ?>">
+                <button type="button" id="md-calendar-section-3-save" class="md-calendar-shipments-admin-page__btn-save"
+                    <?php disabled( ! $cr01_can_finalize || ! $cr01_questions_complete || $cr01_section_complete ); ?>>
+                    <?php echo $cr01_section_complete ? 'Saved' : 'Save'; ?>
+                </button>
+                <div id="md-calendar-section-3-message" role="status" aria-live="polite"></div>
+            </div>
+        <?php endif; ?>
     </div>
     </div>
-    </div>
-     
-    <!-- End Pre Production Checks panel -->
+</div>

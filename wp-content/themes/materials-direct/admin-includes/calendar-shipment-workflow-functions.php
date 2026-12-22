@@ -438,135 +438,18 @@ function md_calendar_is_section_2_complete(
 ) {
 
     /*
-     * Validate the shipment and workflow objects.
+     * Keep the established operational predicate for existing
+     * callers. Historical display may use the evidence-only
+     * helper without checking today's Operator/Machine registry.
      */
-    if (
-        ! is_object( $shipment ) ||
-        is_wp_error( $shipment ) ||
-        ! is_object( $workflow ) ||
-        is_wp_error( $workflow )
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that the workflow belongs to this shipment.
-     */
-    if (
-        (int) $workflow->shipment_id !==
-        (int) $shipment->id
-    ) {
-        return false;
-    }
-
-    /*
-     * Both assignments must remain valid.
-     */
-    if (
-        ! md_calendar_has_valid_assigned_operator( $shipment ) ||
-        ! md_calendar_has_valid_assigned_machine( $shipment )
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that Section 2 has been completed.
-     */
-    if (
-        empty( $workflow->section_2_completed_at ) ||
-        empty( $workflow->section_2_completed_by )
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that the assigned Operator has not changed.
-     */
-    if (
-        (int) $workflow->section_2_completed_by !==
-        (int) $shipment->assigned_operator_id
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that the assigned Machine has not changed.
-     */
-    if (
-        (string) $workflow->section_2_machine_id !==
-        (string) $shipment->assigned_machine_id
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that the assignment revision matches.
-     */
-    if (
-        null === $workflow->section_2_assignment_revision ||
-        (string) $workflow->section_2_assignment_revision !==
-        (string) $shipment->assignment_revision
-    ) {
-        return false;
-    }
-
-    /*
-     * No Critical Information was present when
-     * Section 2 was completed.
-     */
-    if (
-        null === $workflow->critical_info_accepted_by &&
-        null === $workflow->critical_info_accepted_at &&
-        null === $workflow->critical_info_accepted_text &&
-        null === $workflow->critical_info_accepted_hash
-    ) {
-        return true;
-    }
-
-    /*
-     * Critical Information was present.
-     * Validate the saved acceptance snapshot.
-     */
-    if (
-        empty( $workflow->critical_info_accepted_by ) ||
-        empty( $workflow->critical_info_accepted_at ) ||
-        empty( $workflow->critical_info_accepted_hash ) ||
-        ! is_string( $workflow->critical_info_accepted_text ) ||
-        '' === $workflow->critical_info_accepted_text
-    ) {
-        return false;
-    }
-
-    /*
-     * Confirm that acceptance belongs to the
-     * Operator who completed Section 2.
-     */
-    if (
-        (int) $workflow->critical_info_accepted_by !==
-        (int) $workflow->section_2_completed_by
-    ) {
-        return false;
-    }
-
-    /*
-     * Verify the integrity of the saved text snapshot.
-     */
-    $snapshot_hash =
-        md_calendar_critical_information_hash(
-            $workflow->critical_info_accepted_text
-        );
-
-    if (
-        ! hash_equals(
-            (string) $workflow->critical_info_accepted_hash,
-            $snapshot_hash
-        )
-    ) {
-        return false;
-    }
-
-    return true;
-
+    return (
+        md_calendar_has_section_2_completion_evidence(
+            $shipment,
+            $workflow
+        ) &&
+        md_calendar_has_valid_assigned_operator( $shipment ) &&
+        md_calendar_has_valid_assigned_machine( $shipment )
+    );
 }
 
 
@@ -583,102 +466,24 @@ function md_calendar_is_section_2_complete(
  *
  * @return bool
  */
-function md_calendar_is_section_3_complete(
-    $shipment,
-    $workflow
-) {
-
-    /*
-     * Validate the shipment and workflow context.
-     */
-    if (
-        ! is_object( $shipment ) ||
-        is_wp_error( $shipment ) ||
-        ! is_object( $workflow ) ||
-        is_wp_error( $workflow ) ||
-        ! isset(
-            $shipment->id,
-            $shipment->assigned_operator_id,
-            $shipment->assigned_machine_id,
-            $shipment->assignment_revision,
-            $workflow->shipment_id
-        )
-    ) {
+function md_calendar_is_section_3_complete( $shipment, $workflow ) {
+    // Version 1 retains its original formal audit interpretation.
+    // Version 2 requires the complete coherent saved evidence set,
+    // not simply a workflow row with populated completion fields.
+    if ( ! md_calendar_has_section_3_completion_evidence( $shipment, $workflow ) ) {
         return false;
     }
 
-    /*
-     * Confirm that the workflow belongs to
-     * the current shipment.
-     */
-    if (
-        (string) $workflow->shipment_id !==
-        (string) $shipment->id
-    ) {
-        return false;
+    if ( 1 === md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return true;
     }
 
-    /*
-     * Section 2 must remain validly completed.
-     */
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        return false;
-    }
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
 
-    /*
-     * Confirm that all four Section 3
-     * completion values are present.
-     */
-    if (
-        empty( $workflow->section_3_completed_by ) ||
-        empty( $workflow->section_3_completed_at ) ||
-        empty( $workflow->section_3_machine_id ) ||
-        ! isset(
-            $workflow->section_3_assignment_revision
-        )
-    ) {
-        return false;
-    }
-
-    /*
-     * Section 3 must have been completed by
-     * the assigned Operator.
-     */
-    if (
-        (string) $workflow->section_3_completed_by !==
-        (string) $shipment->assigned_operator_id
-    ) {
-        return false;
-    }
-
-    /*
-     * The completed Machine must match
-     * the current assigned Machine.
-     */
-    if (
-        (string) $workflow->section_3_machine_id !==
-        (string) $shipment->assigned_machine_id
-    ) {
-        return false;
-    }
-
-    /*
-     * Completion must belong to the current
-     * assignment revision.
-     */
-    if (
-        (string) $workflow->section_3_assignment_revision !==
-        (string) $shipment->assignment_revision
-    ) {
-        return false;
-    }
-
-    return true;
+    // This is evidence validation, not an operational permission
+    // check. Today's user roles or machine registry do not erase
+    // otherwise valid previously saved authorisation evidence.
+    return ! is_wp_error( $runtime ) && true === $runtime['locks']['section_3_complete'];
 }
 
 
@@ -733,7 +538,42 @@ function md_calendar_validate_section_3_questions(
         (string) $shipment->assignment_revision;
 
     /*
-     * Questions 1-6:
+     * CR-01 / IMP-02B: the saved workflow version is authoritative.
+     * Never allow version 2 Final Save to rely on the old method
+     * inference or old Question 7 dependency rules.
+     */
+    $workflow = md_calendar_get_shipment_workflow( $shipment_id );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    $version = md_calendar_get_workflow_rules_version( $workflow );
+
+    if ( is_wp_error( $version ) ) {
+        return $version;
+    }
+
+    if ( 2 === $version ) {
+        $runtime = md_calendar_get_v2_pre_production_runtime(
+            $shipment,
+            $workflow
+        );
+
+        if ( is_wp_error( $runtime ) ) {
+            return $runtime;
+        }
+
+        return true === ( $runtime['evidence']['all_complete'] ?? false )
+            ? true
+            : new WP_Error(
+                'section_3_questions_incomplete',
+                'All eight version 2 Pre Production Checks must be validly completed before saving Section 3.'
+            );
+    }
+
+    /*
+     * Questions 1-6 (earlier version 1 interpretation):
      *
      * Reuse the existing manufacturing dependency
      * helper, which internally validates the
@@ -871,21 +711,17 @@ function md_calendar_validate_section_3_questions(
                 );
             }
 
+
             /*
-             * Amendment: 3.8-DEF-02.
-             *
-             * Question 7 may legitimately be completed
-             * through automatic internal approval
-             * without an original Operator answer.
-             *
-             * The specialised Manufacturing Check
-             * state validator has already validated
-             * the saved approval and completion audit.
-             *
-             * An empty answer is permitted here only
-             * when all automatic internal completion
-             * requirements are satisfied.
-             */
+            * Calendar V2 - Defect 3.7-DEF-03.
+            *
+            * Automatic internal completion may result
+            * from a valid internal approval of any
+            * Question 1-6, including stock approval.
+            *
+            * Retain all safeguards introduced during
+            * defect correction 3.8-DEF-02.
+            */
             $automatic_internal_completion = (
                 '' === $state['answer'] &&
                 true === $state['completed'] &&
@@ -896,7 +732,7 @@ function md_calendar_validate_section_3_questions(
                     $state['completion_method'] &&
                 ! empty(
                     $dependencies[
-                        'has_manufacturing_internal_approval'
+                        'has_internal_approval'
                     ]
                 ) &&
                 isset(
@@ -1063,6 +899,7 @@ function md_calendar_section_2_save() {
             array(
                 'options' => array(
                     'min_range' => 1,
+                    'max_range' => 2147483647,
                 ),
             )
         )
@@ -1087,12 +924,7 @@ function md_calendar_section_2_save() {
         ? wp_unslash( $_POST['assignment_revision'] )
         : '';
 
-    if (
-        ! preg_match(
-            '/\A(?:0|[1-9][0-9]{0,19})\z/',
-            $assignment_revision
-        )
-    ) {
+    if (! preg_match('/\A(?:0|[1-9][0-9]{0,19})\z/', $assignment_revision) || ( 20 === strlen( $assignment_revision ) && strcmp( $assignment_revision, '18446744073709551615') > 0)) {
 
         wp_send_json_error(
             'Invalid assignment revision.',
@@ -1281,6 +1113,36 @@ function md_calendar_section_2_save() {
     }
 
     /*
+    * Validate the historical shipment classification
+    * and the existing workflow rules version.
+    *
+    * This must run before the already-completed
+    * response and before any workflow database write.
+    */
+    $eligibility =
+        md_calendar_validate_section_2_save_eligibility(
+            $shipment,
+            $workflow
+        );
+
+    if ( is_wp_error( $eligibility ) ) {
+
+        $fail(
+            $eligibility->get_error_message(),
+            409
+        );
+
+    }
+
+    if ( true !== $eligibility ) {
+
+        $fail(
+            'Unable to establish workflow eligibility.'
+        );
+
+    }
+
+    /*
      * Prevent an already completed Section 2 from
      * being overwritten by a repeated Save request.
      */
@@ -1308,6 +1170,47 @@ function md_calendar_section_2_save() {
             'message'              =>
                 'Section 2 has already been completed.',
         ) );
+
+    }
+
+    /*
+    * Do not overwrite inconsistent completion evidence.
+    *
+    * A legitimately invalidated Section 2 has a NULL
+    * completion timestamp. Other historical audit
+    * fields may remain populated.
+    */
+    if ( null !== $workflow ) {
+
+        if (
+            null !== $workflow->section_2_completed_at
+        ) {
+
+            $fail(
+                'Existing Section 2 completion evidence could not be validated. The workflow has not been modified.',
+                409
+            );
+
+        }
+
+        /*
+        * Existing Section 3 completion evidence must
+        * not be overwritten or indirectly reactivated
+        * by another Section 2 Save.
+        */
+        if (
+            null !== $workflow->section_3_completed_by ||
+            null !== $workflow->section_3_completed_at ||
+            null !== $workflow->section_3_machine_id ||
+            null !== $workflow->section_3_assignment_revision
+        ) {
+
+            $fail(
+                'Existing Section 3 completion evidence prevents another Section 2 Save.',
+                409
+            );
+
+        }
 
     }
 
@@ -1488,14 +1391,22 @@ function md_calendar_section_2_save() {
          * Create the workflow record only when
          * Section 2 is successfully completed.
          */
-        $workflow_data['shipment_id'] =
-            $shipment_id;
 
-        $workflow_data['created_at'] =
-            $now;
+        $workflow_data['shipment_id'] = $shipment_id;
+
+        $workflow_data['created_at'] = $now;
+
+        /*
+        * New workflows must explicitly use CR-01
+        * workflow rules version 2.
+        *
+        * Never obtain this value from the browser.
+        */
+        $workflow_data['workflow_rules_version'] = 2;
 
         $workflow_formats[] = '%d';
         $workflow_formats[] = '%s';
+        $workflow_formats[] = '%d';
 
         $saved = $wpdb->insert(
             $workflow_table,
@@ -1503,24 +1414,62 @@ function md_calendar_section_2_save() {
             $workflow_formats
         );
 
-    }
-
-    if ( false === $saved ) {
-
-        $fail(
-            'Unable to save Section 2.'
-        );
 
     }
 
     /*
-     * Verify the saved workflow before committing.
-     */
+    * A successful new completion must affect
+    * exactly one workflow record.
+    */
+    if ( 1 !== $saved ) {
+
+        $fail(
+            'Unable to save and verify the Section 2 workflow record.'
+        );
+
+    }
+
+
+    /*
+    * Retrieve the saved workflow before committing.
+    */
     $saved_workflow =
         md_calendar_get_shipment_workflow(
             $shipment_id
         );
 
+    if (
+        is_wp_error( $saved_workflow ) ||
+        ! is_object( $saved_workflow )
+    ) {
+
+        $fail(
+            'The saved workflow could not be retrieved.'
+        );
+
+    }
+
+    /*
+    * Confirm that the saved workflow uses
+    * the required CR-01 rules version.
+    */
+    $saved_version =
+        md_calendar_get_workflow_rules_version(
+            $saved_workflow
+        );
+
+    if ( 2 !== $saved_version ) {
+
+        $fail(
+            'The saved workflow version could not be verified.'
+        );
+
+    }
+
+    /*
+    * Retain the existing Section 2 completion
+    * validation.
+    */
     if (
         ! md_calendar_is_section_2_complete(
             $shipment,
@@ -1533,6 +1482,57 @@ function md_calendar_section_2_save() {
         );
 
     }
+
+    /*
+    * Verify the exact values written by this operation.
+    *
+    * Database integer values may be returned as
+    * strings. NULL values must remain strictly NULL.
+    */
+    foreach (
+        $workflow_data as $field => $expected_value
+    ) {
+
+        if (
+            ! property_exists(
+                $saved_workflow,
+                $field
+            )
+        ) {
+
+            $fail(
+                'A saved workflow field could not be verified.'
+            );
+
+        }
+
+        $actual_value =
+            $saved_workflow->{$field};
+
+        if ( null === $expected_value ) {
+
+            if ( null !== $actual_value ) {
+
+                $fail(
+                    'The saved workflow contains unexpected completion data.'
+                );
+
+            }
+
+        } elseif (
+            null === $actual_value ||
+            (string) $actual_value !==
+            (string) $expected_value
+        ) {
+
+            $fail(
+                'The saved workflow does not match the expected completion data.'
+            );
+
+        }
+
+    }
+
 
     /*
      * Commit the successful workflow operation.
@@ -1584,495 +1584,76 @@ function md_calendar_section_2_save() {
  * complete Section 3.
  */
 function md_calendar_section_3_save() {
-
     global $wpdb;
 
-    /*
-     * Authentication and capability checks.
-     */
-    if (
-        ! is_user_logged_in() ||
-        ! current_user_can( 'manage_woocommerce' )
-    ) {
-        wp_send_json_error(
-            'You do not have permission to save Section 3.',
-            403
-        );
+    if ( ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ) {
+        wp_send_json_error( 'You do not have permission to save Section 3.', 403 );
     }
 
-    /*
-     * Reuse the existing Section 3 AJAX nonce.
-     */
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        )
-    ) {
-        wp_send_json_error(
-            'The security validation has expired. Please refresh the page.',
-            403
-        );
+    if ( ! check_ajax_referer( 'md_calendar_section_3_nonce', 'nonce', false ) ) {
+        wp_send_json_error( 'The security validation has expired. Please refresh the page.', 403 );
     }
 
-    /*
-     * Validate required request parameters.
-     */
     if (
-        ! isset(
-            $_POST['shipment_id'],
-            $_POST['assignment_revision']
-        ) ||
+        ! isset( $_POST['shipment_id'], $_POST['assignment_revision'] ) ||
         ! is_string( $_POST['shipment_id'] ) ||
         ! is_string( $_POST['assignment_revision'] )
     ) {
-        wp_send_json_error(
-            'Required Section 3 information is missing.',
-            400
-        );
+        wp_send_json_error( 'Required Section 3 information is missing.', 400 );
     }
 
-    $shipment_id_raw =
-        wp_unslash( $_POST['shipment_id'] );
+    $id = wp_unslash( $_POST['shipment_id'] );
+    $revision = wp_unslash( $_POST['assignment_revision'] );
 
-    $assignment_revision =
-        wp_unslash( $_POST['assignment_revision'] );
-
-    /*
-     * Validate the shipment ID.
-     */
-    if (
-        ! preg_match(
-            '/^[1-9][0-9]*$/D',
-            $shipment_id_raw
-        )
-    ) {
-        wp_send_json_error(
-            'The shipment ID is invalid.',
-            400
-        );
+    if ( ! md_calendar_is_valid_evidence_uint( $id, '2147483647' ) ) {
+        wp_send_json_error( 'The shipment ID is invalid.', 400 );
+    }
+    if ( ! md_calendar_is_valid_evidence_uint( $revision, '18446744073709551615', true ) ) {
+        wp_send_json_error( 'The assignment revision is invalid.', 400 );
     }
 
-    $shipment_id = filter_var(
-        $shipment_id_raw,
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1,
-                'max_range' => 2147483647,
-            ),
-        )
-    );
+    $shipment_id = (int) $id;
 
-    if ( false === $shipment_id ) {
-        wp_send_json_error(
-            'The shipment ID is invalid.',
-            400
-        );
+    if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+        wp_send_json_error( 'Unable to start the Section 3 Save operation.', 500 );
     }
 
-    /*
-     * Validate the unsigned BIGINT
-     * assignment revision.
-     */
-    if (
-        ! preg_match(
-            '/^(0|[1-9][0-9]{0,19})$/D',
-            $assignment_revision
-        ) ||
-        (
-            20 === strlen( $assignment_revision ) &&
-            strcmp(
-                $assignment_revision,
-                '18446744073709551615'
-            ) > 0
-        )
-    ) {
-        wp_send_json_error(
-            'The assignment revision is invalid.',
-            400
-        );
-    }
+    try {
+        $result = md_calendar_v2_execute_section_3_save( $shipment_id, $revision );
 
-    $shipment_table =
-        $wpdb->prefix . 'split_schedule_orders';
-
-    $workflow_table =
-        $wpdb->prefix . 'md_calendar_shipment_workflow';
-
-    /*
-     * Start the database transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        wp_send_json_error(
-            'Unable to start the Section 3 Save operation.',
-            500
-        );
-    }
-
-    /*
-     * Shared transaction failure handler.
-     */
-    $fail = static function (
-        $message,
-        $status = 400
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            $message,
-            $status
-        );
-    };
-
-    /*
-     * Retrieve and lock the current shipment.
-     *
-     * This follows the existing question-save
-     * transaction architecture.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipment_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-        $fail(
-            'Unable to retrieve the shipment.',
-            500
-        );
-    }
-
-    if ( ! $shipment ) {
-        $fail(
-            'The shipment could not be found.',
-            404
-        );
-    }
-
-    /*
-     * Only the currently assigned and registered
-     * Operator may perform the final Save.
-     */
-    if (
-        ! md_calendar_is_assigned_operator(
-            $shipment
-        )
-    ) {
-        $fail(
-            'Only the assigned Operator can save Section 3.',
-            403
-        );
-    }
-
-    /*
-     * Confirm that both assignments remain valid.
-     */
-    if (
-        ! md_calendar_has_valid_assigned_operator(
-            $shipment
-        ) ||
-        ! md_calendar_has_valid_assigned_machine(
-            $shipment
-        )
-    ) {
-        $fail(
-            'The shipment does not have a valid assigned Operator and Machine.',
-            409
-        );
-    }
-
-    /*
-     * Reject outdated assignment revisions.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $assignment_revision
-    ) {
-        $fail(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Retrieve the existing workflow record.
-     */
-    $workflow =
-        md_calendar_get_shipment_workflow(
-            $shipment_id
-        );
-
-    if ( is_wp_error( $workflow ) ) {
-        $fail(
-            'Unable to retrieve the shipment workflow.',
-            500
-        );
-    }
-
-    /*
-     * Section 2 must already be completed.
-     */
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        $fail(
-            'Section 2 must be successfully completed before saving Section 3.',
-            409
-        );
-    }
-
-    /*
-     * Handle an already completed Section 3.
-     *
-     * Do not overwrite the original completion
-     * timestamp or Operator audit information.
-     */
-    if (
-        md_calendar_is_section_3_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-
-        if (
-            false === $wpdb->query( 'COMMIT' )
-        ) {
-            $fail(
-                'Unable to confirm the existing Section 3 completion. Please refresh the page.',
-                500
+        if ( is_wp_error( $result ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = $result;
+        } elseif ( ! is_array( $result ) || true !== ( $result['section_3_complete'] ?? false ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = md_calendar_v2_mutation_error( 'Unable to establish the saved Section 3 state.', 500 );
+        } elseif ( false === $wpdb->query( 'COMMIT' ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = md_calendar_v2_mutation_error(
+                'Unable to confirm Section 3 completion. Please refresh the page before continuing.', 500
             );
+        } else {
+            $error = null;
         }
+    } catch ( Throwable $exception ) {
+        $wpdb->query( 'ROLLBACK' );
+        $error = md_calendar_v2_mutation_error(
+            'The Section 3 Save operation could not be confirmed. Please refresh the page.', 500
+        );
+        error_log( 'Calendar V2 IMP-05 Section 3 final Save exception. Shipment ID: ' . $shipment_id );
+    }
 
-        wp_send_json_success(
-            array(
-                'shipment_id' =>
-                    $shipment_id,
-
-                'assignment_revision' =>
-                    $assignment_revision,
-
-                'section_3_complete' =>
-                    true,
-
-                'already_completed' =>
-                    true,
-
-                'reload_required' =>
-                    true,
-
-                'message' =>
-                    'Section 3 has already been successfully saved.',
-            )
+    // Preserve the original final-Save JSON response contract. No
+    // success is reported before the database confirms the commit.
+    if ( is_wp_error( $error ) ) {
+        $status = $error->get_error_data();
+        wp_send_json_error(
+            $error->get_error_message(),
+            is_int( $status ) && $status >= 400 && $status <= 599 ? $status : 409
         );
     }
 
-    /*
-     * Fail closed if Section 3 contains existing
-     * completion information which cannot be
-     * validated against the current assignment.
-     *
-     * Do not silently overwrite inconsistent
-     * completion audit information.
-     */
-    if (
-        null !== $workflow->section_3_completed_by ||
-        null !== $workflow->section_3_completed_at ||
-        null !== $workflow->section_3_machine_id ||
-        null !== $workflow->section_3_assignment_revision
-    ) {
-        $fail(
-            'Existing Section 3 completion information is inconsistent. Please refresh the page before continuing.',
-            409
-        );
-    }
-
-    /*
-     * Independently validate all eight questions.
-     *
-     * Never rely on the browser's completed
-     * question indicators.
-     */
-    $validation =
-        md_calendar_validate_section_3_questions(
-            $shipment
-        );
-
-    if ( is_wp_error( $validation ) ) {
-        $fail(
-            $validation->get_error_message(),
-            409
-        );
-    }
-
-    if ( true !== $validation ) {
-        $fail(
-            'Unable to validate Section 3 completion.',
-            500
-        );
-    }
-
-    /*
-     * Prepare the completion audit information.
-     *
-     * Use UTC, consistent with Section 2.
-     */
-    $current_user_id = get_current_user_id();
-
-    $now = current_time( 'mysql', true );
-
-    $completion_data = array(
-
-        'section_3_completed_by' =>
-            $current_user_id,
-
-        'section_3_completed_at' =>
-            $now,
-
-        'section_3_machine_id' =>
-            (string) $shipment->assigned_machine_id,
-
-        'section_3_assignment_revision' =>
-            $assignment_revision,
-
-        'updated_at' =>
-            $now,
-
-    );
-
-    /*
-     * Update the existing workflow record.
-     *
-     * Section 2 completion guarantees that
-     * a workflow record already exists.
-     */
-    $updated = $wpdb->update(
-
-        $workflow_table,
-
-        $completion_data,
-
-        array(
-            'shipment_id' => $shipment_id,
-        ),
-
-        array(
-            '%d',
-            '%s',
-            '%s',
-            '%s',
-            '%s',
-        ),
-
-        array(
-            '%d',
-        )
-    );
-
-    /*
-     * Exactly one workflow record must
-     * have been updated.
-     */
-    if ( 1 !== $updated ) {
-        $fail(
-            'Unable to save Section 3 completion.',
-            500
-        );
-    }
-
-    /*
-     * Retrieve the saved workflow record
-     * before committing the transaction.
-     */
-    $saved_workflow =
-        md_calendar_get_shipment_workflow(
-            $shipment_id
-        );
-
-    if (
-        is_wp_error( $saved_workflow ) ||
-        ! md_calendar_is_section_3_complete(
-            $shipment,
-            $saved_workflow
-        )
-    ) {
-        $fail(
-            'Unable to verify the saved Section 3 completion.',
-            500
-        );
-    }
-
-    /*
-     * Verify the saved completion audit values.
-     */
-    if (
-        (string) $saved_workflow->section_3_completed_by !==
-            (string) $current_user_id ||
-        (string) $saved_workflow->section_3_completed_at !==
-            $now ||
-        (string) $saved_workflow->section_3_machine_id !==
-            (string) $shipment->assigned_machine_id ||
-        (string) $saved_workflow->section_3_assignment_revision !==
-            $assignment_revision
-    ) {
-        $fail(
-            'Unable to verify the Section 3 completion audit information.',
-            500
-        );
-    }
-
-    /*
-     * Commit the successful completion.
-     */
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-        $fail(
-            'Unable to confirm Section 3 completion. Please refresh the page before continuing.',
-            500
-        );
-    }
-
-    /*
-     * Return the confirmed completion state.
-     */
-    wp_send_json_success(
-        array(
-
-            'shipment_id' =>
-                $shipment_id,
-
-            'assignment_revision' =>
-                $assignment_revision,
-
-            'section_3_complete' =>
-                true,
-
-            'already_completed' =>
-                false,
-
-            'reload_required' =>
-                true,
-
-            'message' =>
-                'Section 3 has been successfully saved.',
-
-        )
-    );
+    wp_send_json_success( $result );
 }
 
 add_action(
@@ -2130,15 +1711,38 @@ function md_calendar_get_pre_production_answer_data( $record ) {
         return $record;
     }
 
-    if ( null === $record || null === $record->answer_data ) {
+    if ( null === $record ) {
         return array();
     }
 
+    if (
+        ! is_object( $record ) ||
+        ! property_exists( $record, 'answer_data' )
+    ) {
+        return new WP_Error(
+            'invalid_pre_production_record',
+            'The saved Pre Production Check record is invalid.'
+        );
+    }
+
+    if ( null === $record->answer_data ) {
+        return array();
+    }
+
+    if ( ! is_string( $record->answer_data ) ) {
+        return new WP_Error(
+            'invalid_pre_production_data',
+            'The saved Pre Production Check data is invalid.'
+        );
+    }
+
+    // Saved answer_data is a JSON object, not a scalar or list.
     $data = json_decode( $record->answer_data, true );
 
     if (
         JSON_ERROR_NONE !== json_last_error() ||
-        ! is_array( $data )
+        ! is_array( $data ) ||
+        '{' !== substr( ltrim( $record->answer_data ), 0, 1 )
     ) {
         return new WP_Error(
             'invalid_pre_production_data',
@@ -2687,6 +2291,7 @@ function md_calendar_get_standard_check_state( $record ) {
          * Validate the stored approval requirement.
          */
         if (
+            ! property_exists( $record, 'approval_required' ) ||
             ! in_array(
                 $record->approval_required,
                 array( 0, 1, '0', '1' ),
@@ -2728,72 +2333,32 @@ function md_calendar_get_standard_check_state( $record ) {
 
         foreach ( $field_pairs as $key => $fields ) {
 
+            if (
+                ! property_exists( $record, $fields[0] ) ||
+                ! property_exists( $record, $fields[1] )
+            ) {
+                return new WP_Error(
+                    'invalid_question_audit_fields',
+                    'A saved question is missing required audit fields.'
+                );
+            }
+
             $user_id = $record->{$fields[0]};
             $timestamp = $record->{$fields[1]};
 
-            if (
-                null === $user_id &&
-                null === $timestamp
-            ) {
-
+            if ( null === $user_id && null === $timestamp ) {
                 $pair_states[$key] = false;
-
                 continue;
             }
 
-            /*
-             * Validate the recorded user ID.
-             */
-            if (
-                ! is_int( $user_id ) &&
-                ! is_string( $user_id )
-            ) {
+            if ( ! md_calendar_is_valid_evidence_uint( $user_id ) ) {
                 return new WP_Error(
                     'invalid_question_user',
                     'A saved question user ID is invalid.'
                 );
             }
 
-            if (
-                ! preg_match(
-                    '/\A[1-9][0-9]*\z/',
-                    (string) $user_id
-                )
-            ) {
-                return new WP_Error(
-                    'invalid_question_user',
-                    'A saved question user ID is invalid.'
-                );
-            }
-
-            /*
-             * Validate the stored UTC timestamp.
-             */
-            if (
-                ! is_string( $timestamp ) ||
-                ! preg_match(
-                    '/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/',
-                    $timestamp
-                )
-            ) {
-                return new WP_Error(
-                    'invalid_question_timestamp',
-                    'A saved question timestamp is invalid.'
-                );
-            }
-
-            $date = DateTimeImmutable::createFromFormat(
-                '!Y-m-d H:i:s',
-                $timestamp,
-                new DateTimeZone( 'UTC' )
-            );
-
-            if (
-                ! $date ||
-                $date->format( 'Y-m-d H:i:s' ) !==
-                $timestamp ||
-                (int) $date->format( 'Y' ) < 1000
-            ) {
+            if ( ! md_calendar_is_valid_evidence_timestamp( $timestamp ) ) {
                 return new WP_Error(
                     'invalid_question_timestamp',
                     'A saved question timestamp is invalid.'
@@ -3294,9 +2859,6 @@ function md_calendar_get_adhesive_check_state( $record ) {
 
 
 
-
-
-/* NEW CODE HERE */
 
 
 /**
@@ -4063,7 +3625,7 @@ function md_calendar_get_manufacturing_check_state(
  *
  * @return array|WP_Error
  */
-function md_calendar_get_pre_production_assessment_state(
+function md_calendar_get_legacy_pre_production_assessment_state(
     $shipment
 ) {
 
@@ -4095,6 +3657,18 @@ function md_calendar_get_pre_production_assessment_state(
 
     $assignment_revision =
         (string) $shipment->assignment_revision;
+
+    $workflow = md_calendar_get_shipment_workflow( $shipment_id );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    if ( 1 !== md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return md_calendar_question_evidence_error(
+            'The earlier assessment does not have a version 1 workflow.'
+        );
+    }
 
     /*
      * Initialise the shared assessment state.
@@ -4164,26 +3738,12 @@ function md_calendar_get_pre_production_assessment_state(
             );
         }
 
-        /*
-         * Reuse the existing saved-state validators.
-         *
-         * Question 5 requires its specialised
-         * adhesive validator.
-         */
-        if ( 5 === $question_no ) {
-
-            $state =
-                md_calendar_get_adhesive_check_state(
-                    $record
-                );
-
-        } else {
-
-            $state =
-                md_calendar_get_standard_check_state(
-                    $record
-                );
-        }
+        $state = md_calendar_get_versioned_question_evidence_state(
+            $shipment,
+            $workflow,
+            $question_no,
+            $record
+        );
 
         /*
          * Fail closed if a saved question
@@ -4258,10 +3818,17 @@ function md_calendar_get_pre_production_assessment_state(
         * Classify completed negative answers according
         * to their validated approval method.
         *
-        * Internal stock approval establishes an
-        * assessment and assignment lock but does not
-        * independently qualify for automatic Q7
-        * completion (TC-08).
+        * Calendar V2 - Defect 3.7-DEF-03.
+        *
+        * Internal stock approval establishes assessment
+        * and assignment locks and may independently
+        * qualify for automatic Question 7 completion
+        * when all assessment dependencies are satisfied.
+        *
+        * Retain the separate manufacturing-specific
+        * classification for Questions 2-6.
+        *
+        * This supersedes the original TC-08 rule.
         */
         if (
             'no' === $state['answer'] &&
@@ -4372,7 +3939,7 @@ function md_calendar_get_pre_production_assessment_state(
  *
  * @return array|WP_Error
  */
-function md_calendar_get_pre_production_lock_state(
+function md_calendar_get_legacy_pre_production_lock_state(
     $shipment
 ) {
 
@@ -4381,7 +3948,7 @@ function md_calendar_get_pre_production_lock_state(
      * state for Questions 1-6.
      */
     $assessment =
-        md_calendar_get_pre_production_assessment_state(
+        md_calendar_get_legacy_pre_production_assessment_state(
             $shipment
         );
 
@@ -4433,51 +4000,29 @@ function md_calendar_get_pre_production_lock_state(
         );
     }
 
-    /*
-     * Validate the saved manufacturing state.
-     */
-    $manufacturing =
-        md_calendar_get_manufacturing_check_state(
-            $manufacturing_record
-        );
-
-    if ( is_wp_error( $manufacturing ) ) {
-        return $manufacturing;
-    }
-
-    /*
-     * Retrieve the shipment workflow.
-     */
-    $workflow =
-        md_calendar_get_shipment_workflow(
-            $shipment_id
-        );
+    $workflow = md_calendar_get_shipment_workflow( $shipment_id );
 
     if ( is_wp_error( $workflow ) ) {
         return $workflow;
     }
 
-    /*
-     * Validate the workflow record context.
-     *
-     * A missing workflow record is permitted.
-     */
-    if (
-        null !== $workflow &&
-        (
-            ! is_object( $workflow ) ||
-            ! isset( $workflow->shipment_id ) ||
-            (string) $workflow->shipment_id !==
-                (string) $shipment_id
-        )
-    ) {
-        return new WP_Error(
-            'invalid_lock_workflow_record',
-            'The workflow record does not match the current shipment.'
+    if ( 1 !== md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return md_calendar_question_evidence_error(
+            'The earlier locking state does not have a version 1 workflow.'
         );
     }
 
-    
+    $manufacturing = md_calendar_get_versioned_question_evidence_state(
+        $shipment,
+        $workflow,
+        7,
+        $manufacturing_record
+    );
+
+    if ( is_wp_error( $manufacturing ) ) {
+        return $manufacturing;
+    }
+
     /*
     * Identify the validated assessment and
     * manufacturing authorisation methods.
@@ -4571,21 +4116,22 @@ function md_calendar_get_pre_production_lock_state(
         }
 
         /*
-        * TC-08:
+        * Calendar V2 - Defect 3.7-DEF-03.
         *
-        * Question 1 stock approval alone cannot
-        * authorise automatic Question 7 completion.
+        * Supersedes the original TC-08 requirement.
         *
-        * At least one internally approved negative
-        * answer must exist within Questions 2-6.
+        * Automatic Question 7 completion requires
+        * at least one valid internal approval from
+        * Questions 1-6, including Question 1 stock
+        * availability approval.
         */
         if (
-            ! $assessment['has_manufacturing_internal_approval']
+            ! $assessment['has_internal_approval']
         ) {
 
             return new WP_Error(
                 'missing_internal_manufacturing_approval',
-                'Automatic manufacturing completion requires an internal manufacturing approval within Questions 2-6.'
+                'Automatic manufacturing completion requires a valid internal approval within Questions 1-6.'
             );
         }
 
@@ -4612,50 +4158,33 @@ function md_calendar_get_pre_production_lock_state(
      * assignment revision establishes this lock.
      */
     $section_3_complete = false;
+    $protected_earlier_workflow = false;
 
     if ( null !== $workflow ) {
 
-        if (
-            ! property_exists(
-                $workflow,
-                'section_3_completed_at'
-            ) ||
-            ! property_exists(
-                $workflow,
-                'section_3_assignment_revision'
-            )
-        ) {
-            return new WP_Error(
-                'invalid_lock_workflow_fields',
-                'The Section 3 workflow fields are unavailable.'
-            );
+        $version = md_calendar_get_workflow_rules_version( $workflow );
+
+        if ( is_wp_error( $version ) ) {
+            return $version;
         }
 
-        if (
-            ! empty(
-                $workflow->section_3_completed_at
-            )
-        ) {
+        $protected_earlier_workflow = ( 1 === $version );
+
+        if ( md_calendar_has_section_3_audit_fields( $workflow ) ) {
 
             if (
-                ! isset(
-                    $workflow->section_3_assignment_revision
-                ) ||
-                ! preg_match(
-                    '/^(0|[1-9][0-9]*)$/D',
-                    (string) $workflow->section_3_assignment_revision
+                ! md_calendar_has_section_3_completion_evidence(
+                    $shipment,
+                    $workflow
                 )
             ) {
                 return new WP_Error(
-                    'invalid_lock_completion_revision',
-                    'The Section 3 completion revision is invalid.'
+                    'invalid_lock_completion_evidence',
+                    'Existing Section 3 completion evidence is inconsistent.'
                 );
             }
 
-            $section_3_complete = (
-                (string) $workflow->section_3_assignment_revision ===
-                    $assignment_revision
-            );
+            $section_3_complete = true;
         }
     }
 
@@ -4667,6 +4196,7 @@ function md_calendar_get_pre_production_lock_state(
     * Section 3 completion.
     */
     $assessment_locked = (
+        $protected_earlier_workflow ||
         $has_internal_approval ||
         $concession_submitted ||
         $automatic_internal_completed ||
@@ -4679,6 +4209,7 @@ function md_calendar_get_pre_production_lock_state(
     * authorisation route or final completion.
     */
     $manufacturing_locked = (
+        $protected_earlier_workflow ||
         $concession_submitted ||
         $automatic_internal_completed ||
         $section_3_complete
@@ -4690,6 +4221,7 @@ function md_calendar_get_pre_production_lock_state(
     * authorisation route or final completion.
     */
     $concessions_locked = (
+        $protected_earlier_workflow ||
         $concession_submitted ||
         $automatic_internal_completed ||
         $section_3_complete
@@ -4702,6 +4234,7 @@ function md_calendar_get_pre_production_lock_state(
     * Section 3 completion.
     */
     $assignments_locked = (
+        $protected_earlier_workflow ||
         $has_internal_approval ||
         $concession_submitted ||
         $automatic_internal_completed ||
@@ -4750,7 +4283,7 @@ function md_calendar_get_pre_production_lock_state(
  * Determine manufacturing dependencies using
  * the shared Questions 1-6 assessment state.
  */
-function md_calendar_get_manufacturing_dependencies(
+function md_calendar_get_legacy_manufacturing_dependencies(
     $shipment
 ) {
 
@@ -4758,7 +4291,7 @@ function md_calendar_get_manufacturing_dependencies(
      * Retrieve the shared assessment state.
      */
     $assessment =
-        md_calendar_get_pre_production_assessment_state(
+        md_calendar_get_legacy_pre_production_assessment_state(
             $shipment
         );
 
@@ -4817,6 +4350,16 @@ function md_calendar_get_manufacturing_dependencies(
 
         'pending_approval_questions' =>
             $assessment['pending_approval_questions'],
+
+        /*
+        * Calendar V2 - Defect 3.7-DEF-03.
+        *
+        * Expose internal approvals from all six
+        * questions while retaining the existing
+        * manufacturing-specific approval property.
+        */
+        'has_internal_approval' =>
+            $assessment['has_internal_approval'],
 
         'has_manufacturing_internal_approval' =>
             $assessment['has_manufacturing_internal_approval'],
@@ -5162,206 +4705,22 @@ function md_calendar_get_materials_check_permissions(
     $shipment,
     $record
 ) {
+    $runtime = md_calendar_get_v2_permission_runtime( $shipment );
 
-    /*
-     * Default to no permissions.
-     */
-    $permissions = array(
-        'can_submit' => false,
-        'can_undo'   => false
-    );
-
-    /*
-     * Validate shipment context.
-     */
     if (
-        ! is_object( $shipment ) ||
-        is_wp_error( $shipment ) ||
-        ! isset(
-            $shipment->id,
-            $shipment->assignment_revision
-        ) ||
-        ! preg_match(
-            '/^[1-9][0-9]*$/D',
-            (string) $shipment->id
-        ) ||
-        ! preg_match(
-            '/^(0|[1-9][0-9]*)$/D',
-            (string) $shipment->assignment_revision
+        is_wp_error( $runtime ) ||
+        ! md_calendar_question_permission_record_matches(
+            $record,
+            $runtime['records'][8]
         )
     ) {
-        return $permissions;
+        return array( 'can_submit' => false, 'can_undo' => false );
     }
 
-    /*
-     * Validate current Materials Checker eligibility.
-     */
-    if (
-        ! md_calendar_is_eligible_materials_checker(
-            $shipment
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Validate the saved Question 8 state.
-     */
-    $state = md_calendar_get_materials_check_state(
-        $record
+    return md_calendar_build_v2_materials_check_permissions(
+        $shipment,
+        $runtime
     );
-
-    if ( is_wp_error( $state ) ) {
-        return $permissions;
-    }
-
-    /*
-     * Ensure the saved Question 8 record belongs
-     * to this shipment and assignment revision.
-     */
-    if (
-        null !== $record &&
-        (
-            ! isset(
-                $record->shipment_id,
-                $record->assignment_revision,
-                $record->question_no
-            ) ||
-            (string) $record->shipment_id !==
-                (string) $shipment->id ||
-            (string) $record->assignment_revision !==
-                (string) $shipment->assignment_revision ||
-            '8' !== (string) $record->question_no
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Retrieve the current shipment workflow.
-     */
-    $workflow = md_calendar_get_shipment_workflow(
-        (int) $shipment->id
-    );
-
-    if (
-        is_wp_error( $workflow ) ||
-        null === $workflow
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Section 2 must remain complete.
-     */
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Validate the shared authorisation state.
-     *
-     * Internal approval and customer concession
-     * locks do not independently prevent
-     * Question 8 submission or Undo.
-     */
-    $locks = md_calendar_get_pre_production_lock_state(
-        $shipment
-    );
-
-    if (
-        is_wp_error( $locks ) ||
-        $locks['section_3_complete']
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Retrieve and validate the current
-     * Questions 1-6 assessment state.
-     */
-    $assessment =
-        md_calendar_get_pre_production_assessment_state(
-            $shipment
-        );
-
-    if (
-        is_wp_error( $assessment ) ||
-        ! $assessment['all_answered'] ||
-        ! $assessment['all_complete'] ||
-        ! $assessment['stock_complete']
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Retrieve the current Question 7 record.
-     */
-    $manufacturing_record =
-        md_calendar_get_pre_production_check(
-            (int) $shipment->id,
-            (string) $shipment->assignment_revision,
-            7
-        );
-
-    if (
-        is_wp_error( $manufacturing_record ) ||
-        null === $manufacturing_record
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Validate the Question 7 state.
-     */
-    $manufacturing =
-        md_calendar_get_manufacturing_check_state(
-            $manufacturing_record
-        );
-
-    if (
-        is_wp_error( $manufacturing ) ||
-        ! $manufacturing['completed']
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Questions 1-7 are now confirmed complete.
-     *
-     * An eligible Materials Checker may submit
-     * an unanswered Question 8.
-     */
-    if (
-        '' === $state['answer'] &&
-        ! $state['completed']
-    ) {
-
-        $permissions['can_submit'] = true;
-
-        return $permissions;
-    }
-
-    /*
-     * Only the Materials Checker who submitted
-     * the current confirmation may undo it.
-     */
-    if (
-        'yes' === $state['answer'] &&
-        $state['completed'] &&
-        (string) $state['checker_user_id'] ===
-            (string) get_current_user_id()
-    ) {
-
-        $permissions['can_undo'] = true;
-    }
-
-    return $permissions;
 }
 
 
@@ -5377,262 +4736,22 @@ function md_calendar_get_manufacturing_check_permissions(
     $shipment,
     $record
 ) {
+    $runtime = md_calendar_get_v2_permission_runtime( $shipment );
 
-    /*
-     * Default to no permissions.
-     */
-    $permissions = array(
-        'can_answer_yes'        => false,
-        'can_answer_no'         => false,
-        'can_add_concession'    => false,
-        'can_delete_concession' => false,
-        'can_complete_no'       => false,
-        'can_undo'              => false
+    if (
+        is_wp_error( $runtime ) ||
+        ! md_calendar_question_permission_record_matches(
+            $record,
+            $runtime['records'][7]
+        )
+    ) {
+        return md_calendar_v2_denied_manufacturing_permissions();
+    }
+
+    return md_calendar_build_v2_manufacturing_check_permissions(
+        $shipment,
+        $runtime
     );
-
-    /*
-     * Validate shipment context.
-     */
-    if (
-        ! is_object( $shipment ) ||
-        ! isset(
-            $shipment->id,
-            $shipment->assignment_revision
-        ) ||
-        ! preg_match(
-            '/^[1-9][0-9]*$/D',
-            (string) $shipment->id
-        ) ||
-        ! preg_match(
-            '/^(0|[1-9][0-9]*)$/D',
-            (string) $shipment->assignment_revision
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Require an authenticated user with
-     * the baseline Calendar capability.
-     */
-    if (
-        ! is_user_logged_in() ||
-        ! current_user_can(
-            'manage_woocommerce'
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Validate the saved manufacturing state.
-     */
-    $state =
-        md_calendar_get_manufacturing_check_state(
-            $record
-        );
-
-    if ( is_wp_error( $state ) ) {
-        return $permissions;
-    }
-
-    /*
-     * Ensure the manufacturing record belongs
-     * to this shipment and assignment revision.
-     */
-    if (
-        null !== $record &&
-        (
-            ! isset(
-                $record->shipment_id,
-                $record->assignment_revision
-            ) ||
-            (string) $record->shipment_id !==
-                (string) $shipment->id ||
-            (string) $record->assignment_revision !==
-                (string) $shipment->assignment_revision
-        )
-    ) {
-        return $permissions;
-    }
-
-
-    /*
-     * Retrieve the current shipment workflow.
-     */
-    $workflow =
-        md_calendar_get_shipment_workflow(
-            (int) $shipment->id
-        );
-
-    if (
-        is_wp_error( $workflow ) ||
-        null === $workflow
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Section 2 must remain complete.
-     */
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Prevent modifications after the final
-     * Section 3 Save for this revision.
-     */
-    if (
-        ! empty(
-            $workflow->section_3_completed_at
-        ) &&
-        isset(
-            $workflow->section_3_assignment_revision
-        ) &&
-        (string) $workflow->section_3_assignment_revision ===
-            (string) $shipment->assignment_revision
-    ) {
-        return $permissions;
-    }
-
-    /*
-     * Evaluate the preceding six questions.
-     */
-    $dependencies = md_calendar_get_manufacturing_dependencies( $shipment );
-
-    if (
-        is_wp_error( $dependencies ) ||
-        ! $dependencies['all_answered']
-    ) {
-        return $permissions;
-    }
-
-    /*
-    * Validate the shared authorisation state.
-    */
-    $locks = md_calendar_get_pre_production_lock_state(
-        $shipment
-    );
-
-    if (
-        is_wp_error( $locks ) ||
-        $locks['manufacturing_locked']
-    ) {
-        return $permissions;
-    }        
-
-    /*
-     * Establish the current user's roles
-     * within the Calendar system.
-     */
-    $is_operator =
-        md_calendar_is_assigned_operator(
-            $shipment
-        );
-
-    $is_superadmin =
-        md_is_calendar_superadmin();
-
-    $current_user_id = get_current_user_id();
-
-    /*
-    * Only the assigned Operator may Undo their
-    * original manufacturing response before
-    * irreversible authorisation.
-    */
-    $permissions['can_undo'] = (
-        $is_operator &&
-        ! $locks['assessment_locked'] &&
-        ! $locks['manufacturing_locked'] &&
-        ! $locks['section_3_complete'] &&
-        null !== $record &&
-        ! empty( $record->answered_by ) &&
-        (int) $record->answered_by === $current_user_id &&
-        ! $state['approved'] &&
-        in_array(
-            $state['answer'],
-            array( 'yes', 'no' ),
-            true
-        )
-    );
-
-    /*
-    * Completed manufacturing responses cannot
-    * be answered again or have concessions added.
-    *
-    * A positive Operator response may still
-    * retain its Undo permission.
-    */
-    if ( $state['completed'] ) {
-        return $permissions;
-    }
-
-    /*
-     * Unanswered manufacturing question.
-     *
-     * Only the assigned Operator can provide
-     * the original manufacturing decision.
-     */
-    if ( '' === $state['answer'] ) {
-
-        if ( $is_operator ) {
-
-            $permissions['can_answer_yes'] =
-                $dependencies['yes_allowed'];
-
-            $permissions['can_answer_no'] =
-                $dependencies['no_allowed'];
-        }
-
-        return $permissions;
-    }
-
-    /*
-     * Negative response awaiting concessions
-     * and Superadmin completion.
-     */
-    if (
-        'no' === $state['answer'] &&
-        $state['approval_required'] &&
-        ! $state['approved'] &&
-        ! $state['completed'] &&
-        $is_superadmin
-    ) {
-
-        /*
-         * Only Superadmins can manage
-         * the active concessions.
-         */
-        $permissions['can_add_concession'] =
-            true;
-
-        $permissions['can_delete_concession'] = (
-            $state['active_concession_count'] > 0
-        );
-
-        /*
-         * Completion requires at least one
-         * active concession and a different
-         * user from the original Operator.
-         */
-        $permissions['can_complete_no'] = (
-            $dependencies['all_answered'] &&
-            $dependencies['stock_complete'] &&
-            $state['active_concession_count'] > 0 &&
-            null !== $record &&
-            ! empty( $record->answered_by ) &&
-            (int) $record->answered_by !==
-                $current_user_id
-        );
-    }
-
-    return $permissions;
 }
 
 
@@ -5778,14 +4897,14 @@ function md_calendar_send_manufacturing_concession_email(
      * Email subject.
      */
     $subject =
-        'Manufacturing Concession Required — Order #' .
+        'Concession Review Required — Order #' .
         $order_number;
 
     /*
      * Email body.
      */
     $message =
-        'There is a problem with this order and it has been put on hold until the issues relating to the order are resolved. A concession number must now be established from the customer. Additionally an email address of the authoriser (which comes from the customer) must also be established before the order can be progressed any further.';
+        'The assigned Operator has indicated that a concession may be needed. Please review the recorded stock and manufacturing assessment and determine the applicable authorisation route. Where a customer concession is required, obtain the customer concession number and the email address of the customer authoriser before authorising the relevant scope. This notification does not change the Calendar or WooCommerce order status.';
 
     $message .= "\n\nShipment information\n";
     $message .= "------------------------------\n";
@@ -5850,254 +4969,12 @@ function md_calendar_send_manufacturing_concession_email(
  * Record the outcome of a reserved
  * manufacturing concession notification.
  */
-function md_calendar_record_manufacturing_notification_result(
-    $shipment_id,
-    $assignment_revision,
-    $notification_token,
-    $sent
-) {
-
-    global $wpdb;
-
-    if (
-        ! is_int( $shipment_id ) ||
-        $shipment_id < 1 ||
-        ! is_string( $assignment_revision ) ||
-        ! preg_match(
-            '/^(0|[1-9][0-9]{0,19})$/D',
-            $assignment_revision
-        ) ||
-        ! is_string( $notification_token ) ||
-        ! wp_is_uuid( $notification_token, 4 ) ||
-        ! is_bool( $sent )
-    ) {
-        return new WP_Error(
-            'invalid_notification_result',
-            'Invalid notification result information.'
-        );
-    }
-
-    $shipments_table =
-        $wpdb->prefix . 'split_schedule_orders';
-
-    $checks_table =
-        $wpdb->prefix . 'md_calendar_pre_production_checks';
-
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        return new WP_Error(
-            'notification_transaction_failed',
-            'Unable to start notification transaction.'
-        );
-    }
-
-    $rollback = static function (
-        $message
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        return new WP_Error(
-            'notification_result_failed',
-            $message
-        );
-    };
-
-    /*
-     * Acquire the same shipment row lock used
-     * by our other workflow-writing operations.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT id
-             FROM {$shipments_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
+function md_calendar_record_manufacturing_notification_result( $shipment_id, $assignment_revision, $notification_token, $sent ) {
+    // Retain the existing callable name without permitting legacy
+    // notification evidence to be rewritten by the version 2 handler.
+    return md_calendar_v2_record_notification_outcome(
+        $shipment_id, $assignment_revision, 7, $notification_token, $sent
     );
-
-    if (
-        ! empty( $wpdb->last_error ) ||
-        ! $shipment
-    ) {
-        return $rollback(
-            'Unable to lock the notification shipment.'
-        );
-    }
-
-    /*
-     * Retrieve the original assignment revision.
-     *
-     * The notification may finish processing
-     * after the shipment has been reassigned.
-     */
-    $record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $assignment_revision,
-            7
-        );
-
-    if (
-        is_wp_error( $record ) ||
-        null === $record
-    ) {
-        return $rollback(
-            'Unable to retrieve the original manufacturing response.'
-        );
-    }
-
-    $state =
-        md_calendar_get_manufacturing_check_state(
-            $record
-        );
-
-    if ( is_wp_error( $state ) ) {
-        return $rollback(
-            'The saved manufacturing response is invalid.'
-        );
-    }
-
-    $data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if (
-        is_wp_error( $data ) ||
-        ! isset(
-            $data['notification']['status'],
-            $data['notification']['notification_token']
-        )
-    ) {
-        return $rollback(
-            'The reserved notification was not found.'
-        );
-    }
-
-    /*
-     * Only the matching pending notification
-     * may receive a delivery outcome.
-     */
-    if (
-        'pending' !==
-            $data['notification']['status'] ||
-        ! hash_equals(
-            $data['notification']['notification_token'],
-            $notification_token
-        )
-    ) {
-        return $rollback(
-            'The reserved notification has changed.'
-        );
-    }
-
-    $now = current_time( 'mysql', true );
-
-    if ( $sent ) {
-
-        $data['notification']['status'] = 'sent';
-
-        $data['notification']['sent_at'] = $now;
-
-    } else {
-
-        $data['notification']['status'] = 'failed';
-
-        $data['notification']['failed_at'] = $now;
-    }
-
-    $validation =
-        md_calendar_validate_manufacturing_notification(
-            $data
-        );
-
-    if ( is_wp_error( $validation ) ) {
-        return $rollback(
-            'The notification outcome is invalid.'
-        );
-    }
-
-    $encoded_data = wp_json_encode( $data );
-
-    if ( false === $encoded_data ) {
-        return $rollback(
-            'Unable to encode the notification outcome.'
-        );
-    }
-
-    /*
-     * Update notification information only.
-     *
-     * Preserve the current answer token,
-     * concessions and all response audit fields.
-     */
-    $updated = $wpdb->update(
-        $checks_table,
-        array(
-            'answer_data' => $encoded_data,
-            'updated_at'  => $now
-        ),
-        array(
-            'shipment_id'         => $shipment_id,
-            'assignment_revision' => $assignment_revision,
-            'question_no'         => 7
-        )
-    );
-
-    if ( 1 !== $updated ) {
-        return $rollback(
-            'Unable to save the notification outcome.'
-        );
-    }
-
-    /*
-     * Read back and verify the updated record.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $assignment_revision,
-            7
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record ||
-        $saved_record->answer_data !== $encoded_data
-    ) {
-        return $rollback(
-            'Unable to verify the notification outcome.'
-        );
-    }
-
-    $saved_state =
-        md_calendar_get_manufacturing_check_state(
-            $saved_record
-        );
-
-    if (
-        is_wp_error( $saved_state ) ||
-        $saved_state !== $state
-    ) {
-        return $rollback(
-            'The manufacturing response changed unexpectedly.'
-        );
-    }
-
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-        return $rollback(
-            'Unable to commit the notification outcome.'
-        );
-    }
-
-    return true;
 }
 
 
@@ -6113,347 +4990,13 @@ function md_calendar_record_manufacturing_notification_result(
  * True  = Question 7 automatically completed.
  * False = Automatic completion not required.
  */
-function md_calendar_maybe_complete_manufacturing_internally(
-    $shipment,
-    $user_id,
-    $now
-) {
-
-    global $wpdb;
-
-    /*
-     * Validate the authorising Superadmin.
-     */
-    if (
-        ! md_is_calendar_superadmin() ||
-        (int) $user_id !== get_current_user_id()
-    ) {
-        return new WP_Error(
-            'invalid_internal_authoriser',
-            'Permission denied.'
-        );
-    }
-
-    /*
-     * Retrieve the current assessment.
-     */
-    $assessment =
-        md_calendar_get_pre_production_assessment_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $assessment ) ) {
-        return $assessment;
-    }
-
-    /*
-     * Automatic completion is only required
-     * when all assessment dependencies are satisfied.
-     *
-     * Question 1 approval alone is insufficient.
-     */
-    if (
-        ! $assessment['all_answered'] ||
-        ! $assessment['all_complete'] ||
-        ! $assessment['stock_complete'] ||
-        ! $assessment['has_manufacturing_internal_approval'] ||
-        $assessment['has_concession_approval']
-    ) {
-        return false;
-    }
-
-    /*
-     * Retrieve the shared authorisation locks.
-     */
-    $locks =
-        md_calendar_get_pre_production_lock_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $locks ) ) {
-        return $locks;
-    }
-
-    if ( $locks['manufacturing_locked'] ) {
-        return false;
-    }
-
-    $shipment_id = (int) $shipment->id;
-
-    $revision =
-        (string) $shipment->assignment_revision;
-
-    /*
-     * Retrieve the existing Question 7 record.
-     */
-    $record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            7
-        );
-
-    if ( is_wp_error( $record ) ) {
-        return $record;
-    }
-
-    $state =
-        md_calendar_get_manufacturing_check_state(
-            $record
-        );
-
-    if ( is_wp_error( $state ) ) {
-        return $state;
-    }
-
-    /*
-     * Never overwrite completed manufacturing
-     * authorisation or active customer concessions.
-     */
-    if (
-        $state['completed'] ||
-        $state['active_concession_count'] > 0
-    ) {
-        return false;
-    }
-
-    /*
-     * Only unanswered or pending negative
-     * manufacturing responses are eligible.
-     */
-    if (
-        ! in_array(
-            $state['answer'],
-            array( '', 'no' ),
-            true
-        )
-    ) {
-        return new WP_Error(
-            'invalid_internal_manufacturing_state',
-            'The manufacturing response cannot be automatically completed.'
-        );
-    }
-
-    /*
-     * Preserve the original Operator response,
-     * notification information and concession history.
-     */
-    $data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if ( is_wp_error( $data ) ) {
-        return $data;
-    }
-
-    $data['approval_method'] = 'internal';
-
-    $data['completion_method'] =
-        'automatic_internal';
-
-    $data['answer_token'] =
-        wp_generate_uuid4();
-
-    $encoded_data = wp_json_encode( $data );
-
-    if ( false === $encoded_data ) {
-        return new WP_Error(
-            'internal_manufacturing_encoding_failed',
-            'Unable to encode automatic manufacturing authorisation.'
-        );
-    }
-
-    /*
-     * Prepare the manufacturing audit information.
-     *
-     * Do not fabricate an Operator answer.
-     */
-    $save_data = array(
-        'answer_data' => $encoded_data,
-
-        'answered_by' => $record
-            ? $record->answered_by
-            : null,
-
-        'answered_at' => $record
-            ? $record->answered_at
-            : null,
-
-        'approval_required' => 1,
-        'approved_by'       => $user_id,
-        'approved_at'       => $now,
-        'completed_by'      => $user_id,
-        'completed_at'      => $now,
-        'updated_at'        => $now,
+function md_calendar_maybe_complete_manufacturing_internally( $shipment, $user_id, $now ) {
+    // CR-01: retired unversioned writer. All active version 2
+    // changes must go through the coordinated question transaction.
+    return new WP_Error(
+        'legacy_question_writer_retired',
+        'This earlier question-writing operation is no longer available.'
     );
-
-    $where = array(
-        'shipment_id'         => $shipment_id,
-        'assignment_revision' => $revision,
-        'question_no'         => 7,
-    );
-
-    /*
-     * Validate the proposed record before saving.
-     */
-    $proposed_record = (object) array_merge(
-        $where,
-        $save_data,
-        array(
-            'created_at' => $record
-                ? $record->created_at
-                : $now,
-        )
-    );
-
-    $proposed_state =
-        md_calendar_get_manufacturing_check_state(
-            $proposed_record
-        );
-
-    if ( is_wp_error( $proposed_state ) ) {
-        return $proposed_state;
-    }
-
-    if (
-        ! $proposed_state['approved'] ||
-        ! $proposed_state['completed'] ||
-        'internal' !==
-            $proposed_state['approval_method'] ||
-        'automatic_internal' !==
-            $proposed_state['completion_method'] ||
-        0 !==
-            $proposed_state['active_concession_count']
-    ) {
-        return new WP_Error(
-            'invalid_proposed_internal_completion',
-            'The proposed automatic manufacturing completion is invalid.'
-        );
-    }
-
-    /*
-     * Save Question 7 within the existing transaction.
-     */
-    $checks_table =
-        $wpdb->prefix .
-        'md_calendar_pre_production_checks';
-
-    if ( null === $record ) {
-
-        $saved = $wpdb->insert(
-            $checks_table,
-            (array) $proposed_record
-        );
-
-    } else {
-
-        $saved = $wpdb->update(
-            $checks_table,
-            $save_data,
-            $where
-        );
-
-    }
-
-    if ( 1 !== $saved ) {
-        return new WP_Error(
-            'internal_manufacturing_save_failed',
-            'Unable to save automatic manufacturing authorisation.'
-        );
-    }
-
-    /*
-     * Read back and verify the persisted record.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            7
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record
-    ) {
-        return new WP_Error(
-            'internal_manufacturing_readback_failed',
-            'Unable to retrieve automatic manufacturing authorisation.'
-        );
-    }
-
-    $saved_state =
-        md_calendar_get_manufacturing_check_state(
-            $saved_record
-        );
-
-    if (
-        is_wp_error( $saved_state ) ||
-        $saved_state !== $proposed_state
-    ) {
-        return new WP_Error(
-            'internal_manufacturing_state_mismatch',
-            'Unable to verify automatic manufacturing authorisation.'
-        );
-    }
-
-    /*
-     * Verify the complete persisted audit record.
-     */
-    foreach (
-        (array) $proposed_record
-        as $field => $expected
-    ) {
-
-        if (
-            ! property_exists(
-                $saved_record,
-                $field
-            ) ||
-            (
-                null === $expected
-                ? null !== $saved_record->$field
-                : (
-                    null === $saved_record->$field ||
-                    (string) $saved_record->$field !==
-                        (string) $expected
-                )
-            )
-        ) {
-            return new WP_Error(
-                'internal_manufacturing_audit_mismatch',
-                'The automatic manufacturing audit could not be verified.'
-            );
-        }
-
-    }
-
-    /*
-     * Verify the resulting authorisation locks.
-     */
-    $final_locks =
-        md_calendar_get_pre_production_lock_state(
-            $shipment
-        );
-
-    if (
-        is_wp_error( $final_locks ) ||
-        true !== ( $final_locks['automatic_internal_completed'] ?? false ) ||
-        true !== ( $final_locks['assessment_locked'] ?? false ) ||
-        true !== ( $final_locks['manufacturing_locked'] ?? false ) ||
-        true !== ( $final_locks['concessions_locked'] ?? false ) ||
-        true !== ( $final_locks['operator_assignment_locked'] ?? false ) ||
-        true !== ( $final_locks['machine_assignment_locked'] ?? false )
-    ) {
-        return new WP_Error(
-            'internal_manufacturing_lock_failed',
-            'Unable to verify automatic manufacturing authorisation locks.'
-        );
-    }
-
-    return true;
-
 }
 
 
@@ -6468,303 +5011,13 @@ function md_calendar_maybe_complete_manufacturing_internally(
  *
  * @return array|WP_Error
  */
-function md_calendar_complete_concession_assessment(
-    $shipment,
-    $user_id,
-    $now
-) {
-
-    global $wpdb;
-
-    $assessment =
-        md_calendar_get_pre_production_assessment_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $assessment ) ) {
-        return $assessment;
-    }
-
-    if (
-        ! $assessment['all_answered'] ||
-        ! $assessment['stock_complete']
-    ) {
-        return new WP_Error(
-            'incomplete_concession_dependencies',
-            'All six questions must be answered and Question 1 must be completed.'
-        );
-    }
-
-    if (
-        ! md_is_calendar_superadmin() ||
-        (int) $user_id !== get_current_user_id()
-    ) {
-        return new WP_Error(
-            'invalid_concession_authoriser',
-            'Permission denied.'
-        );
-    }
-
-    $checks_table =
-        $wpdb->prefix .
-        'md_calendar_pre_production_checks';
-
-    $shipment_id = (int) $shipment->id;
-
-    $revision =
-        (string) $shipment->assignment_revision;
-
-    $completed_questions = array();
-
-    foreach (
-        $assessment['pending_approval_questions']
-        as $question_no
-    ) {
-
-        /*
-         * Question 1 must never be completed
-         * through customer concession.
-         */
-        if (
-            $question_no < 2 ||
-            $question_no > 6
-        ) {
-            return new WP_Error(
-                'invalid_concession_question',
-                'An outstanding question is not eligible for customer concession.'
-            );
-        }
-
-        $record =
-            md_calendar_get_pre_production_check(
-                $shipment_id,
-                $revision,
-                $question_no
-            );
-
-        if ( is_wp_error( $record ) ) {
-            return $record;
-        }
-
-        if ( null === $record ) {
-            return new WP_Error(
-                'missing_concession_question',
-                'An outstanding question could not be retrieved.'
-            );
-        }
-
-        /*
-         * Select the appropriate saved-state validator.
-         */
-        $validator = 5 === $question_no
-            ? 'md_calendar_get_adhesive_check_state'
-            : 'md_calendar_get_standard_check_state';
-
-        $state = $validator( $record );
-
-        if ( is_wp_error( $state ) ) {
-            return $state;
-        }
-
-        /*
-         * Only complete genuine pending negative answers.
-         */
-        if (
-            'no' !== $state['answer'] ||
-            ! $state['approval_required'] ||
-            $state['approved'] ||
-            $state['completed'] ||
-            empty( $record->answered_by ) ||
-            (int) $record->answered_by ===
-                (int) $user_id
-        ) {
-            return new WP_Error(
-                'invalid_concession_question_state',
-                'An outstanding negative answer cannot be authorised.'
-            );
-        }
-
-        $data =
-            md_calendar_get_pre_production_answer_data(
-                $record
-            );
-
-        if ( is_wp_error( $data ) ) {
-            return $data;
-        }
-
-        /*
-         * Preserve the original answer and supplementary
-         * information, including adhesive answers.
-         */
-        $data['approval_method'] =
-            'customer_concession';
-
-        $data['completion_method'] =
-            'customer_concession';
-
-        $data['answer_token'] =
-            wp_generate_uuid4();
-
-        $encoded_data = wp_json_encode( $data );
-
-        if ( false === $encoded_data ) {
-            return new WP_Error(
-                'concession_encoding_failed',
-                'Unable to encode the concession approval.'
-            );
-        }
-
-        $save_data = array(
-            'answer_data'  => $encoded_data,
-            'approved_by'  => $user_id,
-            'approved_at'  => $now,
-            'completed_by' => $user_id,
-            'completed_at' => $now,
-            'updated_at'   => $now,
-        );
-
-        /*
-         * Validate the proposed record before saving.
-         */
-        $proposed_record = (object) array_merge(
-            (array) $record,
-            $save_data
-        );
-
-        $proposed_state =
-            $validator( $proposed_record );
-
-        if ( is_wp_error( $proposed_state ) ) {
-            return $proposed_state;
-        }
-
-        if (
-            'no' !== $proposed_state['answer'] ||
-            ! $proposed_state['approved'] ||
-            ! $proposed_state['completed'] ||
-            'customer_concession' !==
-                $proposed_state['approval_method'] ||
-            'customer_concession' !==
-                $proposed_state['completion_method']
-        ) {
-            return new WP_Error(
-                'invalid_proposed_concession_state',
-                'The proposed concession approval is invalid.'
-            );
-        }
-
-        $saved = $wpdb->update(
-            $checks_table,
-            $save_data,
-            array(
-                'shipment_id'         => $shipment_id,
-                'assignment_revision' => $revision,
-                'question_no'         => $question_no,
-            )
-        );
-
-        if ( 1 !== $saved ) {
-            return new WP_Error(
-                'concession_question_save_failed',
-                'Unable to save an outstanding concession approval.'
-            );
-        }
-
-        /*
-         * Verify the persisted record.
-         */
-        $saved_record =
-            md_calendar_get_pre_production_check(
-                $shipment_id,
-                $revision,
-                $question_no
-            );
-
-        if (
-            is_wp_error( $saved_record ) ||
-            null === $saved_record
-        ) {
-            return new WP_Error(
-                'concession_question_verification_failed',
-                'Unable to verify a saved concession approval.'
-            );
-        }
-
-        $saved_state =
-            $validator( $saved_record );
-
-        if (
-            is_wp_error( $saved_state ) ||
-            $saved_state !== $proposed_state
-        ) {
-            return new WP_Error(
-                'invalid_saved_concession_state',
-                'The saved concession approval is inconsistent.'
-            );
-        }
-
-        /*
-         * Verify that original information was preserved
-         * and all intended changes were saved.
-         */
-        foreach (
-            (array) $proposed_record
-            as $field => $expected
-        ) {
-
-            if (
-                ! property_exists(
-                    $saved_record,
-                    $field
-                ) ||
-                (
-                    null === $expected
-                    ? null !== $saved_record->$field
-                    : (
-                        null === $saved_record->$field ||
-                        (string) $saved_record->$field !==
-                            (string) $expected
-                    )
-                )
-            ) {
-                return new WP_Error(
-                    'concession_record_mismatch',
-                    'The saved concession record could not be verified.'
-                );
-            }
-
-        }
-
-        $completed_questions[] = $question_no;
-
-    }
-
-    /*
-     * Confirm that all six questions are now complete.
-     */
-    $final_assessment =
-        md_calendar_get_pre_production_assessment_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $final_assessment ) ) {
-        return $final_assessment;
-    }
-
-    if (
-        ! $final_assessment['all_answered'] ||
-        ! $final_assessment['all_complete'] ||
-        ! $final_assessment['stock_complete']
-    ) {
-        return new WP_Error(
-            'concession_assessment_incomplete',
-            'The concession assessment could not be completed.'
-        );
-    }
-
-    return $completed_questions;
-
+function md_calendar_complete_concession_assessment( $shipment, $user_id, $now ) {
+    // CR-01: retired unversioned writer. All active version 2
+    // changes must go through the coordinated question transaction.
+    return new WP_Error(
+        'legacy_question_writer_retired',
+        'This earlier question-writing operation is no longer available.'
+    );
 }
 
 
@@ -6775,1216 +5028,7 @@ function md_calendar_complete_concession_assessment(
  * and complete negative manufacturing responses.
  */
 function md_calendar_manufacturing_check_save() {
-
-    global $wpdb;
-
-    /*
-     * Authentication and nonce validation.
-     */
-    if (
-        ! is_user_logged_in() ||
-        ! current_user_can( 'manage_woocommerce' )
-    ) {
-        wp_send_json_error(
-            array( 'message' => 'Permission denied.' ),
-            403
-        );
-    }
-
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        )
-    ) {
-        wp_send_json_error(
-            array( 'message' => 'Invalid security token.' ),
-            403
-        );
-    }
-
-    /*
-     * Validate mandatory request parameters.
-     */
-    $required_fields = array(
-        'shipment_id',
-        'assignment_revision',
-        'question_no',
-        'operation',
-        'answer_token'
-    );
-
-    $request = array();
-
-    foreach ( $required_fields as $field ) {
-
-        if (
-            ! isset( $_POST[ $field ] ) ||
-            ! is_string( $_POST[ $field ] )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid request parameters.'
-                ),
-                400
-            );
-        }
-
-        $request[ $field ] = wp_unslash(
-            $_POST[ $field ]
-        );
-    }
-
-    $shipment_id = filter_var(
-        $request['shipment_id'],
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1,
-                'max_range' => 2147483647
-            )
-        )
-    );
-
-    $revision = $request['assignment_revision'];
-    $operation = $request['operation'];
-    $answer_token = $request['answer_token'];
-
-    if (
-        false === $shipment_id ||
-        ! preg_match(
-            '/^(0|[1-9][0-9]{0,19})$/D',
-            $revision
-        ) ||
-        '7' !== $request['question_no'] ||
-        (
-            '' !== $answer_token &&
-            ! wp_is_uuid( $answer_token, 4 )
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid manufacturing request.'
-            ),
-            400
-        );
-    }
-
-    /*
-     * Map each operation to its required permission.
-     */
-    $operation_permissions = array(
-        'submit_yes'        => 'can_answer_yes',
-        'record_no'         => 'can_answer_no',
-        'add_concession'    => 'can_add_concession',
-        'delete_concession' => 'can_delete_concession',
-        'complete_no'       => 'can_complete_no'
-    );
-
-    if (
-        ! isset(
-            $operation_permissions[ $operation ]
-        )
-    ) {
-        wp_send_json_error(
-            array( 'message' => 'Invalid operation.' ),
-            400
-        );
-    }
-
-    /*
-     * Validate additional concession input
-     * before opening the database transaction.
-     */
-    $concession_fields = null;
-    $delete_concession_id = null;
-
-    if ( 'add_concession' === $operation ) {
-
-        $fields = array(
-            'reason',
-            'concession_number',
-            'authoriser_email'
-        );
-
-        $values = array();
-
-        foreach ( $fields as $field ) {
-
-            if (
-                ! isset( $_POST[ $field ] ) ||
-                ! is_string( $_POST[ $field ] )
-            ) {
-                wp_send_json_error(
-                    array(
-                        'message' => 'Invalid concession information.'
-                    ),
-                    400
-                );
-            }
-
-            $values[ $field ] = wp_unslash(
-                $_POST[ $field ]
-            );
-        }
-
-        $concession_fields =
-            md_calendar_validate_concession_fields(
-                $values['reason'],
-                $values['concession_number'],
-                $values['authoriser_email']
-            );
-
-        if ( is_wp_error( $concession_fields ) ) {
-            wp_send_json_error(
-                array(
-                    'message' =>
-                        $concession_fields->get_error_message()
-                ),
-                400
-            );
-        }
-    }
-
-    if ( 'delete_concession' === $operation ) {
-
-        if (
-            ! isset( $_POST['concession_id'] ) ||
-            ! is_string( $_POST['concession_id'] )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid concession identifier.'
-                ),
-                400
-            );
-        }
-
-        $delete_concession_id = wp_unslash(
-            $_POST['concession_id']
-        );
-
-        if (
-            ! wp_is_uuid(
-                $delete_concession_id,
-                4
-            )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid concession identifier.'
-                ),
-                400
-            );
-        }
-    }
-
-    /*
-     * Database table names.
-     */
-    $shipments_table =
-        $wpdb->prefix . 'split_schedule_orders';
-
-    $checks_table =
-        $wpdb->prefix . 'md_calendar_pre_production_checks';
-
-    /*
-     * Begin transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to start database transaction.'
-            ),
-            500
-        );
-    }
-
-    /*
-     * Shared transaction failure handler.
-     */
-    $rollback = static function (
-        $message,
-        $status = 500
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            array( 'message' => $message ),
-            $status
-        );
-    };
-
-    /*
-     * Lock the shipment row.
-     *
-     * This serialises manufacturing operations
-     * with other shipment workflow operations.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipments_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-        $rollback(
-            'Unable to retrieve shipment.'
-        );
-    }
-
-    if ( ! $shipment ) {
-        $rollback(
-            'Shipment not found.',
-            404
-        );
-    }
-
-    /*
-     * Reject stale assignment revisions.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $revision
-    ) {
-        $rollback(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Verify Section 2 remains complete.
-     */
-    $workflow =
-        md_calendar_get_shipment_workflow(
-            $shipment_id
-        );
-
-    if ( is_wp_error( $workflow ) ) {
-        $rollback(
-            'Unable to retrieve shipment workflow.'
-        );
-    }
-
-    if (
-        ! $workflow ||
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        $rollback(
-            'Section 2 must be completed first.',
-            409
-        );
-    }
-
-    /*
-     * Lock completed Section 3 workflows.
-     */
-    if (
-        ! empty(
-            $workflow->section_3_completed_at
-        ) &&
-        isset(
-            $workflow->section_3_assignment_revision
-        ) &&
-        (string) $workflow->section_3_assignment_revision ===
-            $revision
-    ) {
-        $rollback(
-            'The Pre Production Checklist has already been saved.',
-            403
-        );
-    }
-
-    /*
-     * Validate Questions 1-6.
-     */
-    $dependencies =
-        md_calendar_get_manufacturing_dependencies(
-            $shipment
-        );
-
-    if ( is_wp_error( $dependencies ) ) {
-        $rollback(
-            'Unable to validate the preceding pre-production checks.'
-        );
-    }
-
-    /*
-    * All six preceding questions must have
-    * saved answers before Question 7 operations.
-    */
-    if ( ! $dependencies['all_answered'] ) {
-
-        $rollback(
-            'Questions 1-6 must be answered first.',
-            409
-        );
-
-    }
-
-    /*
-    * Question 7 Yes requires all preceding
-    * dependencies to be fully satisfied.
-    */
-    if (
-        'submit_yes' === $operation &&
-        ! $dependencies['yes_allowed']
-    ) {
-
-        $rollback(
-            'Manufacturing cannot proceed without authorisation.',
-            409
-        );
-
-    }
-
-    /*
-    * Question 1 must be independently completed
-    * before customer concession authorisation.
-    */
-    if (
-        'complete_no' === $operation &&
-        ! $dependencies['stock_complete']
-    ) {
-
-        $rollback(
-            'Question 1 must be completed before concession authorisation.',
-            409
-        );
-
-    }
-
-
-    /*
-     * Retrieve the current Question 7 record.
-     */
-    $record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            7
-        );
-
-    if ( is_wp_error( $record ) ) {
-        $rollback(
-            'Unable to retrieve the manufacturing response.'
-        );
-    }
-
-    /*
-     * Validate the saved manufacturing state.
-     */
-    $state =
-        md_calendar_get_manufacturing_check_state(
-            $record
-        );
-
-    if ( is_wp_error( $state ) ) {
-        $rollback(
-            'The saved manufacturing response is invalid.'
-        );
-    }
-
-    /*
-     * Verify the browser answer token.
-     */
-    if (
-        ! hash_equals(
-            $state['answer_token'],
-            $answer_token
-        )
-    ) {
-        $rollback(
-            'The manufacturing response has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Calculate permissions using fresh
-     * database information.
-     */
-    $permissions =
-        md_calendar_get_manufacturing_check_permissions(
-            $shipment,
-            $record
-        );
-
-    $required_permission =
-        $operation_permissions[ $operation ];
-
-    if (
-        empty(
-            $permissions[ $required_permission ]
-        )
-    ) {
-        $rollback(
-            'You do not have permission to perform this operation.',
-            403
-        );
-    }
-
-    /*
-     * Retrieve the existing answer JSON.
-     */
-    $data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if ( is_wp_error( $data ) ) {
-        $rollback(
-            'Unable to retrieve saved manufacturing information.'
-        );
-    }
-
-    $user_id = get_current_user_id();
-    $now = current_time( 'mysql', true );
-
-    /*
-     * Preserve existing audit fields unless
-     * the requested operation changes them.
-     */
-    $audit = array(
-        'answered_by' => $record
-            ? $record->answered_by : null,
-
-        'answered_at' => $record
-            ? $record->answered_at : null,
-
-        'approval_required' => $record
-            ? (int) $record->approval_required : 0,
-
-        'approved_by' => $record
-            ? $record->approved_by : null,
-
-        'approved_at' => $record
-            ? $record->approved_at : null,
-
-        'completed_by' => $record
-            ? $record->completed_by : null,
-
-        'completed_at' => $record
-            ? $record->completed_at : null
-    );
-
-    $notification_reserved = false;
-    $message = '';
-
-    /*
-     * Operation 1:
-     * Complete a positive manufacturing response.
-     */
-    if ( 'submit_yes' === $operation ) {
-
-        $data['answer'] = 'yes';
-        $data['concessions'] = array();
-
-        $audit = array(
-            'answered_by'       => $user_id,
-            'answered_at'       => $now,
-            'approval_required' => 0,
-            'approved_by'       => null,
-            'approved_at'       => null,
-            'completed_by'      => $user_id,
-            'completed_at'      => $now
-        );
-
-        $message =
-            'Manufacturing check completed successfully.';
-    }
-
-    /*
-     * Operation 2:
-     * Save a negative manufacturing response.
-     */
-    elseif ( 'record_no' === $operation ) {
-
-        $data['answer'] = 'no';
-        $data['concessions'] = array();
-
-        $audit = array(
-            'answered_by'       => $user_id,
-            'answered_at'       => $now,
-            'approval_required' => 1,
-            'approved_by'       => null,
-            'approved_at'       => null,
-            'completed_by'      => null,
-            'completed_at'      => null
-        );
-
-        /*
-         * Reserve the automatic notification.
-         *
-         * Actual email delivery is introduced
-         * during Step 3.6D.
-         *
-         * Preserve any existing notification
-         * history for future Reset compatibility.
-         */
-        if (
-            ! array_key_exists(
-                'notification',
-                $data
-            )
-        ) {
-
-            $data['notification'] = array(
-                'status' => 'pending',
-
-                'notification_token' =>
-                    wp_generate_uuid4(),
-
-                'requested_at' => $now
-            );
-
-            $notification_reserved = true;
-        }
-
-        $message =
-            'Negative manufacturing response saved. Superadmin concession authorisation is required.';
-    }
-
-    /*
-     * Operation 3:
-     * Add an independent concession.
-     */
-    elseif ( 'add_concession' === $operation ) {
-
-        $new_concession = array(
-            'concession_id' =>
-                wp_generate_uuid4(),
-
-            'reason' =>
-                $concession_fields['reason'],
-
-            'concession_number' =>
-                $concession_fields['concession_number'],
-
-            'authoriser_email' =>
-                $concession_fields['authoriser_email'],
-
-            'added_by'   => $user_id,
-            'added_at'   => $now,
-            'deleted_by' => null,
-            'deleted_at' => null
-        );
-
-        $validated =
-            md_calendar_validate_saved_concession(
-                $new_concession
-            );
-
-        if ( is_wp_error( $validated ) ) {
-            $rollback(
-                'Unable to validate the new concession.'
-            );
-        }
-
-        /*
-         * Append rather than overwrite.
-         */
-        $data['concessions'][] = $validated;
-
-        $message =
-            'Concession added successfully.';
-    }
-
-    /*
-     * Operation 4:
-     * Soft-delete an existing active concession.
-     */
-    elseif ( 'delete_concession' === $operation ) {
-
-        $found = false;
-
-        foreach (
-            $data['concessions'] as $index => $concession
-        ) {
-
-            if (
-                strtolower(
-                    $concession['concession_id']
-                ) !==
-                strtolower(
-                    $delete_concession_id
-                )
-            ) {
-                continue;
-            }
-
-            /*
-             * Reject an already deleted concession.
-             */
-            if (
-                null !== $concession['deleted_by'] ||
-                null !== $concession['deleted_at']
-            ) {
-                $rollback(
-                    'This concession has already been deleted.',
-                    409
-                );
-            }
-
-            /*
-             * Retain all original concession details.
-             */
-            $data['concessions'][ $index ]['deleted_by'] =
-                $user_id;
-
-            $data['concessions'][ $index ]['deleted_at'] =
-                $now;
-
-            $found = true;
-
-            break;
-        }
-
-        if ( ! $found ) {
-            $rollback(
-                'The requested concession was not found.',
-                404
-            );
-        }
-
-        $message =
-            'Concession deleted successfully.';
-    }
-    
-
-    /*
-    * Operation 5:
-    * Complete a negative manufacturing response
-    * and all outstanding eligible assessment answers.
-    */
-    elseif ( 'complete_no' === $operation ) {
-
-        if (
-            $state['active_concession_count'] < 1
-        ) {
-            $rollback(
-                'At least one active concession is required.',
-                409
-            );
-        }
-
-        /*
-        * Complete outstanding Questions 2-6 within
-        * the existing manufacturing transaction.
-        */
-        $concession_result =
-            md_calendar_complete_concession_assessment(
-                $shipment,
-                $user_id,
-                $now
-            );
-
-        if ( is_wp_error( $concession_result ) ) {
-
-            $rollback(
-                $concession_result->get_error_message(),
-                500
-            );
-
-        }
-
-        /*
-        * Explicitly record the Question 7
-        * authorisation and completion methods.
-        */
-        $data['approval_method'] =
-            'customer_concession';
-
-        $data['completion_method'] =
-            'customer_concession';
-
-        /*
-        * Preserve the original Operator response.
-        */
-        $audit['approved_by'] = $user_id;
-        $audit['approved_at'] = $now;
-        $audit['completed_by'] = $user_id;
-        $audit['completed_at'] = $now;
-
-        $message =
-            'Manufacturing concession authorisation completed successfully.';
-    }
-
-
-    /*
-     * Generate a fresh token after every
-     * successful manufacturing modification.
-     */
-    $new_answer_token = wp_generate_uuid4();
-
-    $data['answer_token'] = $new_answer_token;
-
-    /*
-     * Encode the updated answer JSON.
-     */
-    $encoded_data = wp_json_encode( $data );
-
-    if ( false === $encoded_data ) {
-        $rollback(
-            'Unable to encode manufacturing information.'
-        );
-    }
-
-    /*
-     * Prepare database values.
-     */
-    $save_data = array_merge(
-        array(
-            'answer_data' => $encoded_data
-        ),
-        $audit,
-        array(
-            'updated_at' => $now
-        )
-    );
-
-    $where = array(
-        'shipment_id'         => $shipment_id,
-        'assignment_revision' => $revision,
-        'question_no'         => 7
-    );
-
-    /*
-     * Validate the proposed saved state
-     * before writing it to the database.
-     */
-    $proposed_record = (object) array_merge(
-        $where,
-        $save_data,
-        array(
-            'created_at' => $record
-                ? $record->created_at
-                : $now
-        )
-    );
-
-    $proposed_state =
-        md_calendar_get_manufacturing_check_state(
-            $proposed_record
-        );
-
-    if ( is_wp_error( $proposed_state ) ) {
-        $rollback(
-            'The proposed manufacturing state is invalid.'
-        );
-    }
-
-    /*
-     * Insert or update the Question 7 record.
-     */
-    if ( null === $record ) {
-
-        $insert_data = array_merge(
-            $where,
-            $save_data,
-            array(
-                'created_at' => $now
-            )
-        );
-
-        $saved = $wpdb->insert(
-            $checks_table,
-            $insert_data
-        );
-
-    } else {
-
-        $saved = $wpdb->update(
-            $checks_table,
-            $save_data,
-            $where
-        );
-    }
-
-    if ( 1 !== $saved ) {
-        $rollback(
-            'Unable to save the manufacturing response.'
-        );
-    }
-
-    /*
-     * Read back the saved record.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            7
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record
-    ) {
-        $rollback(
-            'Unable to verify the saved manufacturing response.'
-        );
-    }
-
-    /*
-     * Validate the saved state.
-     */
-    $saved_state =
-        md_calendar_get_manufacturing_check_state(
-            $saved_record
-        );
-
-    if (
-        is_wp_error( $saved_state ) ||
-        $saved_state !== $proposed_state ||
-        ! hash_equals(
-            $new_answer_token,
-            $saved_state['answer_token']
-        )
-    ) {
-        $rollback(
-            'The saved manufacturing response could not be verified.'
-        );
-    }
-
-    /*
-     * Verify all persisted audit fields and JSON.
-     */
-    foreach ( $save_data as $field => $value ) {
-
-        if (
-            ! property_exists(
-                $saved_record,
-                $field
-            )
-        ) {
-            $rollback(
-                'Saved manufacturing information is incomplete.'
-            );
-        }
-
-        $actual = $saved_record->$field;
-
-        if ( null === $value ) {
-
-            if ( null !== $actual ) {
-                $rollback(
-                    'Saved manufacturing audit information is inconsistent.'
-                );
-            }
-
-        } elseif (
-            null === $actual ||
-            (string) $actual !== (string) $value
-        ) {
-            $rollback(
-                'Saved manufacturing information is inconsistent.'
-            );
-        }
-    }
-    
-
-    /*
-    * Verify the complete concession authorisation
-    * and resulting locks before committing.
-    */
-    if ( 'complete_no' === $operation ) {
-
-        $final_assessment =
-            md_calendar_get_pre_production_assessment_state(
-                $shipment
-            );
-
-        if (
-            is_wp_error( $final_assessment ) ||
-            true !== ( $final_assessment['all_answered'] ?? false ) ||
-            true !== ( $final_assessment['all_complete'] ?? false ) ||
-            true !== ( $final_assessment['stock_complete'] ?? false )
-        ) {
-
-            $rollback(
-                'Unable to verify the completed concession assessment. No changes have been saved.',
-                500
-            );
-
-        }
-
-        $final_locks =
-            md_calendar_get_pre_production_lock_state(
-                $shipment
-            );
-
-        if (
-            is_wp_error( $final_locks ) ||
-            true !== ( $final_locks['concession_submitted'] ?? false ) ||
-            true !== ( $final_locks['assessment_locked'] ?? false ) ||
-            true !== ( $final_locks['manufacturing_locked'] ?? false ) ||
-            true !== ( $final_locks['concessions_locked'] ?? false ) ||
-            true !== ( $final_locks['operator_assignment_locked'] ?? false ) ||
-            true !== ( $final_locks['machine_assignment_locked'] ?? false )
-        ) {
-
-            $rollback(
-                'Unable to verify the concession authorisation locks. No changes have been saved.',
-                500
-            );
-
-        }
-
-    }
-    
-    /*
-    * Reassess automatic manufacturing authorisation
-    * following the deletion of a customer concession.
-    *
-    * Deleting the last active concession may remove
-    * the final outstanding authorisation dependency.
-    */
-    if ( 'delete_concession' === $operation ) {
-
-        $automatic_completion =
-            md_calendar_maybe_complete_manufacturing_internally(
-                $shipment,
-                $user_id,
-                $now
-            );
-
-        if ( is_wp_error( $automatic_completion ) ) {
-
-            $rollback(
-                $automatic_completion->get_error_message(),
-                500
-            );
-
-        }
-
-        /*
-        * If Question 7 was automatically completed,
-        * refresh the saved record and state before
-        * calculating permissions and returning
-        * the AJAX response.
-        */
-        if ( true === $automatic_completion ) {
-
-            $saved_record =
-                md_calendar_get_pre_production_check(
-                    (int) $shipment->id,
-                    (string) $shipment->assignment_revision,
-                    7
-                );
-
-            if (
-                is_wp_error( $saved_record ) ||
-                null === $saved_record
-            ) {
-
-                $rollback(
-                    'Unable to retrieve the automatically completed manufacturing record.',
-                    500
-                );
-
-            }
-
-            $saved_state =
-                md_calendar_get_manufacturing_check_state(
-                    $saved_record
-                );
-
-            if (
-                is_wp_error( $saved_state ) ||
-                ! $saved_state['completed'] ||
-                'automatic_internal' !==
-                    $saved_state['completion_method']
-            ) {
-
-                $rollback(
-                    'Unable to verify automatic manufacturing completion.',
-                    500
-                );
-
-            }
-
-            $message =
-                'Customer concession removed and manufacturing authorisation completed automatically.';
-
-        }
-
-    }
-
-
-    /*
-     * Recalculate permissions following the save.
-     */
-    $saved_permissions =
-        md_calendar_get_manufacturing_check_permissions(
-            $shipment,
-            $saved_record
-        );
-
-    /*
-     * Commit the database transaction.
-     */
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-        $rollback(
-            'Unable to commit the manufacturing response.'
-        );
-    }
-
-
-    /*
-    * Send the reserved manufacturing notification
-    * only after the manufacturing response has
-    * been successfully committed.
-    */
-    $notification_status = isset(
-        $data['notification']['status']
-    )
-        ? $data['notification']['status']
-        : 'not_required';
-
-    $notification_warning = '';
-
-    if ( $notification_reserved ) {
-
-        try {
-
-            $sent =
-                md_calendar_send_manufacturing_concession_email(
-                    $shipment,
-                    $user_id
-                );
-
-            $notification_result =
-                md_calendar_record_manufacturing_notification_result(
-                    $shipment_id,
-                    $revision,
-                    $data['notification']['notification_token'],
-                    (bool) $sent
-                );
-
-            if ( is_wp_error( $notification_result ) ) {
-
-                /*
-                * The email outcome could not be
-                * reliably recorded.
-                *
-                * Do not automatically resend.
-                */
-                $notification_status = 'pending';
-
-                $notification_warning =
-                    'The manufacturing response was saved, but the email outcome could not be confirmed. Please contact a Superadmin.';
-
-                error_log(
-                    'Calendar V2 Q7 notification result error. Shipment ID: ' .
-                    $shipment_id .
-                    '. Revision: ' .
-                    $revision
-                );
-
-            } elseif ( $sent ) {
-
-                $notification_status = 'sent';
-
-            } else {
-
-                $notification_status = 'failed';
-
-                $notification_warning =
-                    'The manufacturing response was saved, but the automatic concession email could not be sent. Please contact a Superadmin.';
-            }
-
-        } catch ( Throwable $exception ) {
-
-            /*
-            * An exception may occur before or
-            * after the mail transport accepts
-            * the email.
-            *
-            * Leave the notification pending
-            * rather than risk duplicate delivery.
-            */
-            $notification_status = 'pending';
-
-            $notification_warning =
-                'The manufacturing response was saved, but the email outcome is uncertain. Please contact a Superadmin.';
-
-            error_log(
-                'Calendar V2 Q7 notification exception. Shipment ID: ' .
-                $shipment_id .
-                '. Revision: ' .
-                $revision
-            );
-        }
-    }
-
-    /*
-    * Preserve warnings for subsequent operations
-    * involving an unresolved notification.
-    */
-    if (
-        '' === $notification_warning &&
-        'pending' === $notification_status
-    ) {
-        $notification_warning =
-            'The automatic concession email outcome has not been confirmed.';
-    }
-
-    if (
-        '' === $notification_warning &&
-        'failed' === $notification_status
-    ) {
-        $notification_warning =
-            'The automatic concession email could not be sent. Please contact a Superadmin.';
-    }
-
-
-    /*
-     * Return the active concessions to the browser.
-     * Deleted concessions remain in the database
-     * but are not required by the normal interface.
-     */
-    unset( $saved_state['concessions'] );
-
-    wp_send_json_success(
-        array(
-            'shipment_id' => $shipment_id,
-
-            'assignment_revision' => $revision,
-
-            'question_no' => 7,
-
-            'operation' => $operation,
-
-            'state' => $saved_state,
-
-            'permissions' => $saved_permissions,
-
-            'notification_reserved' => $notification_reserved,
-
-            'notification_status' => $notification_status,
-
-            'notification_warning' => $notification_warning,
-
-            'message' => $message
-        )
-    );
+    md_calendar_v2_handle_question_mutation( 'manufacturing' );
 }
 
 add_action(
@@ -8004,549 +5048,7 @@ add_action(
  * from the authenticated WordPress user.
  */
 function md_calendar_materials_check_save() {
-
-    global $wpdb;
-
-    /*
-     * Authentication and nonce validation.
-     */
-    if (
-        ! is_user_logged_in() ||
-        ! current_user_can( 'manage_woocommerce' )
-    ) {
-        wp_send_json_error(
-            array( 'message' => 'Permission denied.' ),
-            403
-        );
-    }
-
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        )
-    ) {
-        wp_send_json_error(
-            array( 'message' => 'Invalid security token.' ),
-            403
-        );
-    }
-
-    /*
-     * Validate mandatory request parameters.
-     */
-    $required_fields = array(
-        'shipment_id',
-        'assignment_revision',
-        'question_no',
-        'answer_token',
-        'checker_user_id'
-    );
-
-    $request = array();
-
-    foreach ( $required_fields as $field ) {
-
-        if (
-            ! isset( $_POST[ $field ] ) ||
-            ! is_string( $_POST[ $field ] )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid request parameters.'
-                ),
-                400
-            );
-        }
-
-        $request[ $field ] = wp_unslash(
-            $_POST[ $field ]
-        );
-    }
-
-    $shipment_id = filter_var(
-        $request['shipment_id'],
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1,
-                'max_range' => 2147483647
-            )
-        )
-    );
-
-    $revision = $request['assignment_revision'];
-    $answer_token = $request['answer_token'];
-
-    if (
-        false === $shipment_id ||
-        ! preg_match(
-            '/^(0|[1-9][0-9]{0,19})$/D',
-            $revision
-        ) ||
-        (
-            20 === strlen( $revision ) &&
-            strcmp(
-                $revision,
-                '18446744073709551615'
-            ) > 0
-        ) ||
-        '8' !== $request['question_no'] ||
-        (
-            '' !== $answer_token &&
-            ! wp_is_uuid( $answer_token, 4 )
-        ) ||
-        ! preg_match(
-            '/^[1-9][0-9]*$/D',
-            $request['checker_user_id']
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid Materials Checker request.'
-            ),
-            400
-        );
-    }
-
-    /*
-     * The selected checker must be the current
-     * authenticated WordPress user.
-     */
-    $user_id = get_current_user_id();
-
-    if (
-        (string) $user_id !==
-        $request['checker_user_id']
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'You must submit your own Materials Checker identity.'
-            ),
-            403
-        );
-    }
-
-    /*
-     * Database table names.
-     */
-    $shipments_table =
-        $wpdb->prefix . 'split_schedule_orders';
-
-    $checks_table =
-        $wpdb->prefix . 'md_calendar_pre_production_checks';
-
-    /*
-     * Begin transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to start database transaction.'
-            ),
-            500
-        );
-    }
-
-    /*
-     * Shared transaction failure handler.
-     */
-    $rollback = static function (
-        $message,
-        $status = 500
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            array( 'message' => $message ),
-            $status
-        );
-    };
-
-    /*
-     * Lock the shipment row.
-     *
-     * Serialise Question 8 submission with
-     * assignment, Undo and workflow operations.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipments_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-        $rollback(
-            'Unable to retrieve shipment.'
-        );
-    }
-
-    if ( ! $shipment ) {
-        $rollback(
-            'Shipment not found.',
-            404
-        );
-    }
-
-    /*
-     * Reject stale assignment revisions.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $revision
-    ) {
-        $rollback(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Verify Materials Checker eligibility.
-     */
-    if (
-        ! md_calendar_is_eligible_materials_checker(
-            $shipment
-        )
-    ) {
-        $rollback(
-            'You are not eligible to act as the Materials Checker for this shipment.',
-            403
-        );
-    }
-
-    /*
-     * Retrieve the existing Question 8 record.
-     */
-    $record = md_calendar_get_pre_production_check(
-        $shipment_id,
-        $revision,
-        8
-    );
-
-    if ( is_wp_error( $record ) ) {
-        $rollback(
-            'Unable to retrieve the Materials Checker confirmation.'
-        );
-    }
-
-    /*
-     * Validate the current saved state.
-     */
-    $state = md_calendar_get_materials_check_state(
-        $record
-    );
-
-    if ( is_wp_error( $state ) ) {
-        $rollback(
-            'The saved Materials Checker confirmation is invalid.'
-        );
-    }
-
-    /*
-     * Reject stale answer tokens.
-     */
-    if (
-        ! hash_equals(
-            $state['answer_token'],
-            $answer_token
-        )
-    ) {
-        $rollback(
-            'The Materials Checker confirmation has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Verify current submission permissions.
-     *
-     * This includes Section 2 completion,
-     * Questions 1-7 completion and the
-     * final Section 3 completion lock.
-     */
-    $permissions =
-        md_calendar_get_materials_check_permissions(
-            $shipment,
-            $record
-        );
-
-    if ( ! $permissions['can_submit'] ) {
-        $rollback(
-            'The Materials Checker confirmation cannot currently be submitted. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * Retrieve the authenticated checker identity.
-     *
-     * Never trust a name or email address
-     * supplied by the browser.
-     */
-    $user = wp_get_current_user();
-
-    $checker_name = sanitize_text_field(
-        md_calendar_superadmin_get_name( $user )
-    );
-
-    $checker_email = $user->user_email;
-
-    if (
-        ! $user->exists() ||
-        (string) $user->ID !== (string) $user_id ||
-        '' === trim( $checker_name ) ||
-        ! is_email( $checker_email )
-    ) {
-        $rollback(
-            'Your Materials Checker name or email address is invalid.',
-            400
-        );
-    }
-
-    /*
-     * Retrieve existing answer history.
-     */
-    $existing_data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if ( is_wp_error( $existing_data ) ) {
-        $rollback(
-            'Unable to retrieve Materials Checker answer history.'
-        );
-    }
-
-    $history = array_key_exists(
-        'answer_history',
-        $existing_data
-    )
-        ? $existing_data['answer_history']
-        : array();
-
-    if ( ! is_array( $history ) ) {
-        $rollback(
-            'The Materials Checker answer history is invalid.'
-        );
-    }
-
-    /*
-     * Prepare the new confirmation.
-     */
-    $now = current_time( 'mysql', true );
-
-    $data = array(
-        'answer'            => 'yes',
-        'answer_token'      => wp_generate_uuid4(),
-        'checker_name'      => $checker_name,
-        'checker_email'     => $checker_email,
-        'completion_method' => 'operator_positive',
-        'answer_history'    => $history
-    );
-
-    $encoded_data = wp_json_encode( $data );
-
-    if ( false === $encoded_data ) {
-        $rollback(
-            'Unable to encode the Materials Checker confirmation.'
-        );
-    }
-
-    /*
-     * Prepare the database audit fields.
-     */
-    $values = array(
-        'answer_data'       => $encoded_data,
-        'approval_required' => 0,
-        'answered_by'       => $user_id,
-        'answered_at'       => $now,
-        'approved_by'       => null,
-        'approved_at'       => null,
-        'completed_by'      => $user_id,
-        'completed_at'      => $now,
-        'updated_at'        => $now
-    );
-
-    /*
-     * Validate the proposed record before writing.
-     */
-    $proposed_record = (object) array_merge(
-        array(
-            'shipment_id'         => $shipment_id,
-            'assignment_revision' => $revision,
-            'question_no'         => 8
-        ),
-        $values
-    );
-
-    $proposed_state =
-        md_calendar_get_materials_check_state(
-            $proposed_record
-        );
-
-    if (
-        is_wp_error( $proposed_state ) ||
-        ! $proposed_state['completed']
-    ) {
-        $rollback(
-            'Unable to validate the proposed Materials Checker confirmation.'
-        );
-    }
-
-    /*
-     * Insert or update the current Question 8 record.
-     */
-    if ( null === $record ) {
-
-        $insert_values = array_merge(
-            array(
-                'shipment_id'         => $shipment_id,
-                'assignment_revision' => $revision,
-                'question_no'         => 8,
-                'created_at'          => $now
-            ),
-            $values
-        );
-
-        $result = $wpdb->insert(
-            $checks_table,
-            $insert_values,
-            array(
-                '%d',
-                '%s',
-                '%d',
-                '%s',
-                '%s',
-                '%d',
-                '%d',
-                '%s',
-                '%d',
-                '%s',
-                '%d',
-                '%s',
-                '%s'
-            )
-        );
-
-    } else {
-
-        $result = $wpdb->update(
-            $checks_table,
-            $values,
-            array(
-                'shipment_id'         => $shipment_id,
-                'assignment_revision' => $revision,
-                'question_no'         => 8
-            ),
-            array(
-                '%s',
-                '%d',
-                '%d',
-                '%s',
-                '%d',
-                '%s',
-                '%d',
-                '%s',
-                '%s'
-            ),
-            array(
-                '%d',
-                '%s',
-                '%d'
-            )
-        );
-    }
-
-    if ( 1 !== $result ) {
-        $rollback(
-            'Unable to save the Materials Checker confirmation.'
-        );
-    }
-
-    /*
-     * Read the saved record back from the database.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            8
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record
-    ) {
-        $rollback(
-            'Unable to verify the saved Materials Checker confirmation.'
-        );
-    }
-
-    $saved_state =
-        md_calendar_get_materials_check_state(
-            $saved_record
-        );
-
-    $saved_data =
-        md_calendar_get_pre_production_answer_data(
-            $saved_record
-        );
-
-    if (
-        is_wp_error( $saved_state ) ||
-        is_wp_error( $saved_data ) ||
-        ! $saved_state['completed'] ||
-        $saved_data !== $data ||
-        (string) $saved_record->answered_by !==
-            (string) $user_id ||
-        (string) $saved_record->completed_by !==
-            (string) $user_id ||
-        $saved_record->answered_at !== $now ||
-        $saved_record->completed_at !== $now
-    ) {
-        $rollback(
-            'The saved Materials Checker confirmation could not be verified.'
-        );
-    }
-
-    /*
-     * Commit the database transaction.
-     */
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-        $rollback(
-            'Unable to commit the Materials Checker confirmation.'
-        );
-    }
-
-    /*
-     * Return the successful result.
-     *
-     * Reload the shipment page to display
-     * the saved Question 8 state.
-     */
-    wp_send_json_success(
-        array(
-            'shipment_id'         => $shipment_id,
-            'assignment_revision' => $revision,
-            'question_no'         => 8,
-            'state'               => $saved_state,
-            'reload_required'     => true,
-            'message'             => 'Materials Checker confirmation successfully recorded.'
-        )
-    );
+    md_calendar_v2_handle_question_mutation( 'materials' );
 }
 
 add_action(
@@ -8734,89 +5236,60 @@ function md_calendar_manufacturing_check_refresh() {
         );
     }
 
-    /*
-     * Retrieve and validate Questions 1-6.
-     */
-    $dependencies =
-        md_calendar_get_manufacturing_dependencies(
-            $shipment
-        );
+    $version = md_calendar_get_workflow_rules_version( $workflow );
 
-    if ( is_wp_error( $dependencies ) ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to validate Questions 1-6.'
-            ),
-            500
-        );
+    if ( is_wp_error( $version ) ) {
+        wp_send_json_error( array( 'message' => $version->get_error_message() ), 409 );
     }
 
-    /*
-     * Retrieve and validate Question 7.
-     */
-    $record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $revision,
-            7
-        );
+    if ( 2 === $version ) {
+        $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
 
-    if ( is_wp_error( $record ) ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to retrieve manufacturing information.'
-            ),
-            500
-        );
-    }
+        if ( is_wp_error( $runtime ) ) {
+            wp_send_json_error( array( 'message' => $runtime->get_error_message() ), 409 );
+        }
 
-    $state =
-        md_calendar_get_manufacturing_check_state(
-            $record
-        );
+        $dependencies = $runtime['dependencies'];
+        $record = $runtime['records'][7];
+        $state = $runtime['states'][7];
 
-    if ( is_wp_error( $state ) ) {
-        wp_send_json_error(
-            array(
-                'message' => 'The saved manufacturing response is invalid.'
-            ),
-            500
-        );
-    }
-
-    /*
-     * Reject an inconsistent saved response.
-     */
-    if (
-        (
-            '' !== $state['answer'] &&
-            ! $dependencies['all_answered']
-        ) ||
-        (
-            'yes' === $state['answer'] &&
-            ! $dependencies['yes_allowed']
-        ) ||
-        (
-            $state['completed'] &&
-            ! $dependencies['all_complete']
+        // Read-only refresh must never execute completion or grant
+        // mutation permissions for an ineligible/currently closed workflow.
+        $permissions = (
+            true === md_calendar_validate_section_3_workflow_eligibility( $shipment, $workflow )
         )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'The manufacturing response is inconsistent with its dependencies. Please refresh the page.'
-            ),
-            409
-        );
-    }
+            ? md_calendar_build_v2_manufacturing_check_permissions( $shipment, $runtime )
+            : md_calendar_v2_denied_manufacturing_permissions();
 
-    /*
-     * Calculate current user permissions.
-     */
-    $permissions =
-        md_calendar_get_manufacturing_check_permissions(
-            $shipment,
-            $record
-        );
+        // Exclude withdrawn history from the ordinary interface.
+        unset( $state['withdrawn_concessions'] );
+    } else {
+        $dependencies = md_calendar_get_legacy_manufacturing_dependencies( $shipment );
+
+        if ( is_wp_error( $dependencies ) ) {
+            wp_send_json_error( array( 'message' => $dependencies->get_error_message() ), 409 );
+        }
+
+        $record = md_calendar_get_pre_production_check( $shipment_id, $revision, 7 );
+        $state = md_calendar_get_versioned_question_evidence_state( $shipment, $workflow, 7, $record );
+
+        if ( is_wp_error( $state ) ) {
+            wp_send_json_error( array( 'message' => $state->get_error_message() ), 409 );
+        }
+
+        if (
+            ( '' !== $state['answer'] && ! $dependencies['all_answered'] ) ||
+            ( 'yes' === $state['answer'] && ! $dependencies['yes_allowed'] ) ||
+            ( $state['completed'] && ! $dependencies['all_complete'] )
+        ) {
+            wp_send_json_error(
+                array( 'message' => 'The earlier manufacturing evidence is inconsistent with its dependencies.' ),
+                409
+            );
+        }
+
+        $permissions = md_calendar_v2_denied_manufacturing_permissions();
+    }
 
     /*
      * Retrieve saved notification information.
@@ -8944,174 +5417,58 @@ add_action(
 function md_calendar_get_standard_check_permissions(
     $shipment,
     $record,
-    $state
+    $state,
+    $question_no = null
 ) {
-
-    /*
-     * Default to no permissions.
-     */
     $denied = array(
-        'can_answer'  => false,
-        'can_reset'   => false,
+        'can_answer' => false,
+        'can_reset' => false,
         'can_approve' => false,
-        'can_undo'    => false,
+        'can_undo' => false,
     );
 
     /*
-     * Validate the supplied shipment and question state.
+     * Existing callers may omit the question number when a row
+     * exists. For an unanswered/missing row the caller must identify
+     * the intended question explicitly (IMP-06 render integration).
      */
     if (
-        ! is_object( $shipment ) ||
-        is_wp_error( $shipment ) ||
-        empty( $shipment->id ) ||
-        ! isset( $shipment->assignment_revision ) ||
-        ! is_array( $state ) ||
-        ! isset(
-            $state['answer'],
-            $state['completed'],
-            $state['approval_required'],
-            $state['approved']
+        null === $question_no &&
+        is_object( $record ) &&
+        ! is_wp_error( $record ) &&
+        isset( $record->question_no )
+    ) {
+        $question_no = $record->question_no;
+    }
+
+    if (
+        ! in_array(
+            $question_no,
+            array( 1, 2, 3, 4, 5, 6, '1', '2', '3', '4', '5', '6' ),
+            true
         )
     ) {
         return $denied;
     }
 
-    /*
-     * Validate the identity of any existing question record.
-     */
-    if ( null !== $record ) {
+    $question_no = (int) $question_no;
+    $runtime = md_calendar_get_v2_permission_runtime( $shipment );
 
-        if (
-            ! is_object( $record ) ||
-            is_wp_error( $record ) ||
-            ! isset(
-                $record->shipment_id,
-                $record->assignment_revision,
-                $record->question_no
-            ) ||
-            (string) $record->shipment_id !==
-                (string) $shipment->id ||
-            (string) $record->assignment_revision !==
-                (string) $shipment->assignment_revision ||
-            ! in_array(
-                (string) $record->question_no,
-                array( '1', '2', '3', '4', '5', '6' ),
-                true
-            )
-        ) {
-            return $denied;
-        }
-
-    }
-
-    /*
-     * Retrieve the shared assessment and locking states.
-     */
-    $assessment =
-        md_calendar_get_pre_production_assessment_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $assessment ) ) {
-        return $denied;
-    }
-
-    $locks =
-        md_calendar_get_pre_production_lock_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $locks ) ) {
-        return $denied;
-    }
-
-    /*
-     * Identify the current user's permissions.
-     */
-    $is_operator =
-        md_calendar_is_assigned_operator(
-            $shipment
-        );
-
-    $is_superadmin = md_is_calendar_superadmin();
-
-    $current_user_id = get_current_user_id();
-
-    $completed = $state['completed'];
-
-    $pending_approval = (
-        'no' === $state['answer'] &&
-        $state['approval_required'] &&
-        ! $state['approved'] &&
-        ! $completed
-    );
-
-    $answered_by_current_user = (
-        $record &&
-        ! empty( $record->answered_by ) &&
-        (int) $record->answered_by ===
-            $current_user_id
-    );
-
-    /*
-     * Operator: answer an unanswered question.
-     */
-    $can_answer = (
-        $is_operator &&
-        ! $locks['assessment_locked'] &&
-        ! $completed &&
-        '' === $state['answer']
-    );
-
-    /*
-    * Legacy Reset has been superseded by the
-    * shared transactional Undo operation.
-    */
-    $can_reset = false;
-
-    /*
-     * Operator: Undo a previously saved answer,
-     * provided the assessment remains unlocked.
-     */
-    $can_undo = (
-        $is_operator &&
-        ! $locks['assessment_locked'] &&
-        $answered_by_current_user &&
-        in_array(
-            $state['answer'],
-            array( 'yes', 'no' ),
-            true
+    if (
+        is_wp_error( $runtime ) ||
+        ! md_calendar_question_permission_record_matches(
+            $record,
+            $runtime['records'][$question_no]
         )
-    );
+    ) {
+        return $denied;
+    }
 
-    /*
-     * Superadmin: approve a pending negative answer.
-     *
-     * All six questions must have saved answers.
-     *
-     * Earlier internal approvals must not prevent
-     * further Superadmin internal approvals.
-     */
-    $can_approve = (
-        $is_superadmin &&
-        $assessment['all_answered'] &&
-        ! $locks['section_3_complete'] &&
-        ! $locks['concession_submitted'] &&
-        ! $locks['automatic_internal_completed'] &&
-        $pending_approval &&
-        $record &&
-        ! empty( $record->answered_by ) &&
-        (int) $record->answered_by !==
-            $current_user_id
+    return md_calendar_build_v2_standard_check_permissions(
+        $shipment,
+        $runtime,
+        $question_no
     );
-
-    return array(
-        'can_answer'  => $can_answer,
-        'can_reset'   => $can_reset,
-        'can_approve' => $can_approve,
-        'can_undo'    => $can_undo,
-    );
-
 }
 
 
@@ -9130,67 +5487,11 @@ function md_calendar_get_adhesive_check_permissions(
     $shipment,
     $record
 ) {
-
-    /*
-     * Default to no permissions.
-     */
-    $denied = array(
-        'can_answer'  => false,
-        'can_reset'   => false,
-        'can_approve' => false,
-        'can_undo'    => false,
-    );
-
-    /*
-     * Validate the shipment object.
-     */
-    if (
-        ! is_object( $shipment ) ||
-        is_wp_error( $shipment ) ||
-        empty( $shipment->id ) ||
-        ! isset( $shipment->assignment_revision )
-    ) {
-        return $denied;
-    }
-
-    /*
-     * Validate the complete adhesive state.
-     */
-    $state = md_calendar_get_adhesive_check_state(
-        $record
-    );
-
-    if ( is_wp_error( $state ) ) {
-        return $denied;
-    }
-
-    /*
-     * A saved record must belong to this shipment
-     * and its current assignment revision.
-     */
-    if ( null !== $record ) {
-
-        if (
-            ! isset(
-                $record->shipment_id,
-                $record->assignment_revision
-            ) ||
-            (string) $record->shipment_id !==
-                (string) $shipment->id ||
-            (string) $record->assignment_revision !==
-                (string) $shipment->assignment_revision
-        ) {
-            return $denied;
-        }
-    }
-
-    /*
-     * Reuse the established permissions logic.
-     */
     return md_calendar_get_standard_check_permissions(
         $shipment,
         $record,
-        $state
+        null,
+        5
     );
 }
 
@@ -9222,206 +5523,13 @@ function md_calendar_enabled_standard_checks() {
  *
  * @return true|WP_Error
  */
-function md_calendar_clear_pre_production_answer(
-    $record,
-    $user_id,
-    $now,
-    $reason
-) {
-
-    global $wpdb;
-
-    $question_no = (int) $record->question_no;
-
-    /*
-     * Select the appropriate saved-state validator.
-     */
-    if ( 5 === $question_no ) {
-
-        $validator = 'md_calendar_get_adhesive_check_state';
-
-    } elseif ( 7 === $question_no ) {
-
-        $validator = 'md_calendar_get_manufacturing_check_state';
-
-    } elseif ( 8 === $question_no ) {
-
-        $validator = 'md_calendar_get_materials_check_state';
-
-    } else {
-
-        $validator = 'md_calendar_get_standard_check_state';
-
-    }
-
-    /*
-     * Archive the existing answer.
-     */
-    $data = md_calendar_archive_pre_production_answer(
-        $record,
-        $user_id,
-        $now,
-        $reason
+function md_calendar_clear_pre_production_answer( $record, $user_id, $now, $reason ) {
+    // CR-01: retired unversioned writer. All active version 2
+    // changes must go through the coordinated question transaction.
+    return new WP_Error(
+        'legacy_question_writer_retired',
+        'This earlier question-writing operation is no longer available.'
     );
-
-    if ( is_wp_error( $data ) ) {
-        return $data;
-    }
-
-    $encoded_data = wp_json_encode( $data );
-
-    if ( false === $encoded_data ) {
-
-        return new WP_Error(
-            'undo_encoding_failed',
-            'Unable to encode the archived answer.'
-        );
-
-    }
-
-    /*
-     * Clear the active answer and audit fields.
-     * Historical information remains in answer_data.
-     */
-    $values = array(
-        'answer_data'       => $encoded_data,
-        'answered_by'       => null,
-        'answered_at'       => null,
-        'approval_required' => 0,
-        'approved_by'       => null,
-        'approved_at'       => null,
-        'completed_by'      => null,
-        'completed_at'      => null,
-        'updated_at'        => $now
-    );
-
-    /*
-     * Validate the proposed unanswered record.
-     */
-    $proposed_record = (object) array_merge(
-        (array) $record,
-        $values
-    );
-
-    $proposed_state = $validator(
-        $proposed_record
-    );
-
-    if ( is_wp_error( $proposed_state ) ) {
-        return $proposed_state;
-    }
-
-    if (
-        '' !== $proposed_state['answer'] ||
-        $proposed_state['completed'] ||
-        $proposed_state['approved'] ||
-        $proposed_state['approval_required']
-    ) {
-
-        return new WP_Error(
-            'invalid_proposed_undo_state',
-            'The proposed unanswered state is invalid.'
-        );
-
-    }
-
-    /*
-     * Save the archived and cleared record.
-     */
-    $saved = $wpdb->update(
-        $wpdb->prefix . 'md_calendar_pre_production_checks',
-        $values,
-        array(
-            'shipment_id' =>
-                (int) $record->shipment_id,
-
-            'assignment_revision' =>
-                (string) $record->assignment_revision,
-
-            'question_no' =>
-                $question_no
-        )
-    );
-
-    if ( 1 !== $saved ) {
-
-        return new WP_Error(
-            'undo_save_failed',
-            'Unable to save the archived answer.'
-        );
-
-    }
-
-    /*
-     * Retrieve and verify the persisted record.
-     */
-    $saved_record = md_calendar_get_pre_production_check(
-        (int) $record->shipment_id,
-        (string) $record->assignment_revision,
-        $question_no
-    );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record
-    ) {
-
-        return new WP_Error(
-            'undo_readback_failed',
-            'Unable to retrieve the updated question.'
-        );
-
-    }
-
-    $saved_state = $validator(
-        $saved_record
-    );
-
-    if (
-        is_wp_error( $saved_state ) ||
-        $saved_state !== $proposed_state
-    ) {
-
-        return new WP_Error(
-            'undo_state_mismatch',
-            'Unable to verify the updated question.'
-        );
-
-    }
-
-    /*
-     * Verify the complete persisted record,
-     * including the retained answer history.
-     */
-    foreach (
-        (array) $proposed_record
-        as $field => $expected
-    ) {
-
-        if (
-            ! property_exists( $saved_record, $field ) ||
-            (
-                null === $expected
-                ? null !== $saved_record->$field
-                : (
-                    null === $saved_record->$field ||
-                    (string) $saved_record->$field !==
-                        (string) $expected
-                )
-            )
-        ) {
-
-            return new WP_Error(
-                'undo_record_mismatch',
-                'The archived question could not be verified.'
-            );
-
-        }
-
-    }
-
-    return true;
-
 }
 
 
@@ -9429,744 +5537,7 @@ function md_calendar_clear_pre_production_answer(
  * Shared AJAX handler for Undoing Questions 1-7.
  */
 function md_calendar_pre_production_undo() {
-
-    global $wpdb;
-
-    /*
-     * 1. Security checks.
-     */
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        ) ||
-        ! current_user_can( 'manage_woocommerce' )
-    ) {
-
-        wp_send_json_error(
-            array(
-                'message' => 'Permission denied.'
-            ),
-            403
-        );
-
-    }
-
-    /*
-     * 2. Validate submitted request data.
-     */
-    $required_fields = array(
-        'shipment_id',
-        'assignment_revision',
-        'question_no',
-        'answer_token'
-    );
-
-    foreach ( $required_fields as $field ) {
-
-        if (
-            ! isset( $_POST[ $field ] ) ||
-            ! is_string( $_POST[ $field ] )
-        ) {
-
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid or missing request data.'
-                ),
-                400
-            );
-
-        }
-
-    }
-
-    $shipment_id = filter_var(
-        wp_unslash( $_POST['shipment_id'] ),
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1
-            )
-        )
-    );
-
-    $question_no = filter_var(
-        wp_unslash( $_POST['question_no'] ),
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1,
-                'max_range' => 8
-            )
-        )
-    );
-
-    $revision = wp_unslash(
-        $_POST['assignment_revision']
-    );
-
-    $answer_token = wp_unslash(
-        $_POST['answer_token']
-    );
-
-    if (
-        false === $shipment_id ||
-        false === $question_no ||
-        ! preg_match(
-            '/\A(?:0|[1-9][0-9]{0,19})\z/',
-            $revision
-        ) ||
-        (
-            20 === strlen( $revision ) &&
-            strcmp(
-                $revision,
-                '18446744073709551615'
-            ) > 0
-        ) ||
-        ! wp_is_uuid( $answer_token, 4 )
-    ) {
-
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid Undo request.'
-            ),
-            400
-        );
-
-    }
-
-    /*
-     * 3. Start the transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to start the Undo transaction.'
-            ),
-            500
-        );
-
-    }
-
-    $fail = function(
-        $message,
-        $status = 400
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            array(
-                'message' => $message
-            ),
-            $status
-        );
-
-    };
-
-    /*
-     * 4. Retrieve and lock the shipment.
-     */
-    $shipment_table =
-        $wpdb->prefix . 'split_schedule_orders';
-
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipment_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-
-        $fail(
-            'Unable to retrieve the shipment.',
-            500
-        );
-
-    }
-
-    if ( ! $shipment ) {
-
-        $fail(
-            'The requested shipment could not be found.',
-            404
-        );
-
-    }
-
-    /*
-     * 5. Verify the assignment revision.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $revision
-    ) {
-
-        $fail(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-
-    }
-
-
-    /*
-    * 6. Verify eligibility for the selected question.
-    *
-    * Questions 1-7: assigned Operator only.
-    * Question 8: eligible Materials Checker only.
-    */
-    if ( 8 === $question_no ) {
-
-        if (
-            ! md_calendar_is_eligible_materials_checker(
-                $shipment
-            )
-        ) {
-
-            $fail(
-                'You are not eligible to Undo the Materials Checker confirmation.',
-                403
-            );
-
-        }
-
-    } else {
-
-        if (
-            ! md_calendar_is_assigned_operator(
-                $shipment
-            )
-        ) {
-
-            $fail(
-                'Only the assigned Operator can Undo an answer.',
-                403
-            );
-
-        }
-
-    }
-
-
-    /*
-     * 7. Verify Section 2 completion.
-     */
-    $workflow = md_calendar_get_shipment_workflow(
-        $shipment_id
-    );
-
-    if ( is_wp_error( $workflow ) ) {
-
-        $fail(
-            'Unable to retrieve the shipment workflow.',
-            500
-        );
-
-    }
-
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-
-        $fail(
-            'Section 2 must be completed first.',
-            409
-        );
-
-    }
-
-    /*
-     * 8. Enforce all shared authorisation locks.
-     */
-    $locks = md_calendar_get_pre_production_lock_state(
-        $shipment
-    );
-
-    if ( is_wp_error( $locks ) ) {
-
-        $fail(
-            'Unable to validate the shipment authorisation state.',
-            500
-        );
-
-    }
-
-
-    /*
-    * Final Section 3 completion prevents
-    * Undo of every question.
-    */
-    if ( $locks['section_3_complete'] ) {
-
-        $fail(
-            'Undo is unavailable following final Section 3 completion.',
-            409
-        );
-
-    }
-
-    /*
-    * Internal approval and customer concession
-    * locks apply to Questions 1-7 only.
-    */
-    if (
-        $question_no <= 7 &&
-        (
-            $locks['assessment_locked'] ||
-            $locks['manufacturing_locked']
-        )
-    ) {
-
-        $fail(
-            'Undo is unavailable following authorisation.',
-            409
-        );
-
-    }
-
-
-    /*
-     * 9. Retrieve the question being undone.
-     */
-    $record = md_calendar_get_pre_production_check(
-        $shipment_id,
-        $revision,
-        $question_no
-    );
-
-    if ( is_wp_error( $record ) ) {
-
-        $fail(
-            'Unable to retrieve the question.',
-            500
-        );
-
-    }
-
-    if ( null === $record ) {
-
-        $fail(
-            'There is no saved answer to Undo.',
-            409
-        );
-
-    }
-    /* new code */
-    if ( 5 === $question_no ) {
-
-        $state = md_calendar_get_adhesive_check_state(
-            $record
-        );
-
-    } elseif ( 7 === $question_no ) {
-
-        $state = md_calendar_get_manufacturing_check_state(
-            $record
-        );
-
-    } elseif ( 8 === $question_no ) {
-
-        $state = md_calendar_get_materials_check_state(
-            $record
-        );
-
-    } else {
-
-        $state = md_calendar_get_standard_check_state(
-            $record
-        );
-
-    }
-    /* new code */
-
-    if ( is_wp_error( $state ) ) {
-
-        $fail(
-            'The saved question state is invalid.',
-            500
-        );
-
-    }
-
-    /*
-     * 10. Reject stale requests and answers
-     * belonging to another Operator.
-     */
-    if (
-        $state['answer_token'] !== $answer_token
-    ) {
-
-        $fail(
-            'The question has changed. Please refresh the page.',
-            409
-        );
-
-    }
-
-    $user_id = get_current_user_id();
-
-    /*
-    * Question 8 requires its own Undo permissions.
-    */
-    if ( 8 === $question_no ) {
-
-        $permissions =
-            md_calendar_get_materials_check_permissions(
-                $shipment,
-                $record
-            );
-
-        if (
-            ! $permissions['can_undo'] ||
-            ! $state['completed'] ||
-            'yes' !== $state['answer'] ||
-            $state['approved'] ||
-            (string) $state['checker_user_id'] !==
-                (string) $user_id ||
-            (string) $record->answered_by !==
-                (string) $user_id
-        ) {
-
-            $fail(
-                'Only the original Materials Checker can Undo this confirmation.',
-                403
-            );
-
-        }
-
-    } else {
-
-        /*
-        * Retain the existing Questions 1-7
-        * ownership and answer restrictions.
-        */
-        if (
-            ! in_array(
-                $state['answer'],
-                array( 'yes', 'no' ),
-                true
-            ) ||
-            $state['approved'] ||
-            (int) $record->answered_by !== $user_id
-        ) {
-
-            $fail(
-                'This answer cannot be undone.',
-                403
-            );
-
-        }
-
-    }
-
-    /*
-     * 11. Prepare the Undo operation.
-     */
-    $now = current_time(
-        'mysql',
-        true
-    );
-
-    $invalidated_questions = array();
-
-    /*
-     * 12. Invalidate a dependent Question 7 answer
-     * when an earlier assessment answer is undone.
-     */
-    if ( $question_no <= 6 ) {
-
-        $manufacturing_record =
-            md_calendar_get_pre_production_check(
-                $shipment_id,
-                $revision,
-                7
-            );
-
-        if ( is_wp_error( $manufacturing_record ) ) {
-
-            $fail(
-                'Unable to retrieve the manufacturing question.',
-                500
-            );
-
-        }
-
-        if ( null !== $manufacturing_record ) {
-
-            $manufacturing_state =
-                md_calendar_get_manufacturing_check_state(
-                    $manufacturing_record
-                );
-
-            if (
-                is_wp_error( $manufacturing_state )
-            ) {
-
-                $fail(
-                    'The manufacturing question state is invalid.',
-                    500
-                );
-
-            }
-
-            if (
-                $manufacturing_state['approved']
-            ) {
-
-                $fail(
-                    'Manufacturing authorisation prevents Undo.',
-                    409
-                );
-
-            }
-
-            if (
-                '' !== $manufacturing_state['answer']
-            ) {
-
-                $result =
-                    md_calendar_clear_pre_production_answer(
-                        $manufacturing_record,
-                        $user_id,
-                        $now,
-                        'dependency_invalidation'
-                    );
-
-                if ( is_wp_error( $result ) ) {
-
-                    $fail(
-                        $result->get_error_message(),
-                        500
-                    );
-
-                }
-
-                $invalidated_questions[] = 7;
-
-            }
-
-        }
-
-    }
-
-
-    /*
-    * 12A. Automatically invalidate Question 8
-    * when any Question 1-7 answer is undone.
-    *
-    * Preserve the original Materials Checker
-    * confirmation and audit information.
-    *
-    * This operation remains within the same
-    * database transaction as the original Undo.
-    */
-    if ( $question_no <= 7 ) {
-
-        $materials_record =
-            md_calendar_get_pre_production_check(
-                $shipment_id,
-                $revision,
-                8
-            );
-
-        if ( is_wp_error( $materials_record ) ) {
-
-            $fail(
-                'Unable to retrieve the Materials Checker confirmation.',
-                500
-            );
-
-        }
-
-        if ( null !== $materials_record ) {
-
-            $materials_state =
-                md_calendar_get_materials_check_state(
-                    $materials_record
-                );
-
-            if ( is_wp_error( $materials_state ) ) {
-
-                $fail(
-                    'The Materials Checker confirmation state is invalid.',
-                    500
-                );
-
-            }
-
-            /*
-            * Only invalidate an active, completed
-            * Materials Checker confirmation.
-            */
-            if ( $materials_state['completed'] ) {
-
-                $result =
-                    md_calendar_clear_pre_production_answer(
-                        $materials_record,
-                        $user_id,
-                        $now,
-                        'dependency_invalidation'
-                    );
-
-                if ( is_wp_error( $result ) ) {
-
-                    $fail(
-                        $result->get_error_message(),
-                        500
-                    );
-
-                }
-
-                $invalidated_questions[] = 8;
-
-            }
-
-        }
-
-    }
-
-
-    /*
-    * 13. Archive and clear the selected answer.
-    *
-    * Distinguish Materials Checker Undo
-    * from an assigned Operator Undo.
-    */
-    $archive_reason = (
-        8 === $question_no
-    )
-        ? 'materials_checker_undo'
-        : 'operator_undo';
-
-    $result =
-        md_calendar_clear_pre_production_answer(
-            $record,
-            $user_id,
-            $now,
-            $archive_reason
-        );
-
-    if ( is_wp_error( $result ) ) {
-
-        $fail(
-            $result->get_error_message(),
-            500
-        );
-
-    }
-
-    /*
-    * 14. Verify the resulting shared state.
-    */
-    $final_locks =
-        md_calendar_get_pre_production_lock_state(
-            $shipment
-        );
-
-    if ( is_wp_error( $final_locks ) ) {
-
-        $fail(
-            'Unable to verify the resulting Undo state.',
-            500
-        );
-
-    }
-
-    if ( 8 === $question_no ) {
-
-        /*
-        * Question 8 Undo must not alter any
-        * existing shared authorisation locks
-        * or invalidate another question.
-        */
-        if (
-            $final_locks !== $locks ||
-            $final_locks['section_3_complete'] ||
-            ! empty( $invalidated_questions )
-        ) {
-
-            $fail(
-                'Materials Checker Undo unexpectedly changed the shared authorisation state.',
-                500
-            );
-
-        }
-
-    } else {
-
-        /*
-        * Retain the existing verification
-        * for Questions 1-7.
-        */
-        if (
-            $final_locks['assessment_locked'] ||
-            $final_locks['manufacturing_locked'] ||
-            $final_locks['section_3_complete']
-        ) {
-
-            $fail(
-                'Unable to verify the resulting Undo state.',
-                500
-            );
-
-        }
-
-    }
-
-
-    /*
-     * 15. Commit the complete Undo operation.
-     */
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-
-        $fail(
-            'Unable to commit the Undo operation.',
-            500
-        );
-
-    }
-
-    /*
-     * 16. Return success only after commit.
-     */
-    wp_send_json_success(
-        array(
-            'shipment_id' =>
-                $shipment_id,
-
-            'assignment_revision' =>
-                $revision,
-
-            'question_no' =>
-                $question_no,
-
-            'invalidated_questions' =>
-                $invalidated_questions,
-
-            'reload_required' =>
-                true,
-
-            'message' =>
-                'The answer has been successfully undone.'
-        )
-    );
-
+    md_calendar_v2_handle_question_mutation( 'undo' );
 }
 
 add_action(
@@ -10180,1084 +5551,7 @@ add_action(
  * Save, approve or reset a standard Pre Production Check.
  */
 function md_calendar_standard_check_save() {
-
-    global $wpdb;
-
-    /*
-     * 1. Security checks.
-     */
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid security token.'
-            ),
-            403
-        );
-    }
-
-    if ( ! current_user_can( 'manage_woocommerce' ) ) {
-
-        wp_send_json_error(
-            array(
-                'message' => 'You do not have permission to perform this action.'
-            ),
-            403
-        );
-    }
-
-    /*
-     * 2. Retrieve and validate submitted values.
-     */
-    $required_fields = array(
-        'shipment_id',
-        'assignment_revision',
-        'question_no',
-        'operation',
-        'answer_token'
-    );
-
-    foreach ( $required_fields as $field ) {
-
-        if (
-            ! isset( $_POST[ $field ] ) ||
-            ! is_string( $_POST[ $field ] )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid or missing request data.'
-                ),
-                400
-            );
-        }
-    }
-
-    $shipment_id = filter_var(
-        wp_unslash( $_POST['shipment_id'] ),
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1
-            )
-        )
-    );
-
-    $assignment_revision = wp_unslash(
-        $_POST['assignment_revision']
-    );
-
-    $question_no = filter_var(
-        wp_unslash( $_POST['question_no'] ),
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1,
-                'max_range' => 8
-            )
-        )
-    );
-
-    $operation = wp_unslash(
-        $_POST['operation']
-    );
-
-    $answer_token = wp_unslash(
-        $_POST['answer_token']
-    );
-
-    if (
-        false === $shipment_id ||
-        false === $question_no ||
-        ! preg_match(
-            '/\A(?:0|[1-9][0-9]{0,19})\z/',
-            $assignment_revision
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid shipment or question information.'
-            ),
-            400
-        );
-    }
-
-    if (
-        ! in_array(
-            $question_no,
-            md_calendar_enabled_standard_checks(),
-            true
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'This question is not currently enabled.'
-            ),
-            400
-        );
-    }
-
-    $allowed_operations = array(
-        'submit_yes',
-        'record_no',
-        'approve_no'
-    );
-
-    if (
-        ! in_array(
-            $operation,
-            $allowed_operations,
-            true
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid question operation.'
-            ),
-            400
-        );
-    }
-
-    if (
-        '' !== $answer_token &&
-        ! wp_is_uuid( $answer_token, 4 )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid answer identifier.'
-            ),
-            400
-        );
-    }
-
-    /*
-     * 3. Database tables.
-     */
-    $shipment_table = $wpdb->prefix .
-        'split_schedule_orders';
-
-    $checks_table = $wpdb->prefix .
-        'md_calendar_pre_production_checks';
-
-    /*
-     * 4. Start database transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to start database transaction.'
-            ),
-            500
-        );
-    }
-
-    /*
-     * Shared error response.
-     *
-     * Roll back any database changes before
-     * returning an error.
-     */
-    $fail = function( $message, $status = 400 ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            array(
-                'message' => $message
-            ),
-            $status
-        );
-    };
-
-    /*
-     * 5. Retrieve and lock the shipment.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipment_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-
-        $fail(
-            'Unable to retrieve the shipment.',
-            500
-        );
-    }
-
-    if ( ! $shipment ) {
-
-        $fail(
-            'The requested shipment could not be found.',
-            404
-        );
-    }
-
-    /*
-     * 6. Check assignment revision.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $assignment_revision
-    ) {
-        $fail(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * 7. Verify Section 2 completion.
-     */
-    $workflow = md_calendar_get_shipment_workflow(
-        $shipment_id
-    );
-
-    if ( is_wp_error( $workflow ) ) {
-
-        $fail(
-            $workflow->get_error_message(),
-            500
-        );
-    }
-
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        $fail(
-            'Section 2 must be completed before answering the Pre Production Checks.',
-            409
-        );
-    }
-
-    /*
-     * 8. Prevent changes to a completed Section 3
-     * for the current assignment revision.
-     */
-    if (
-        ! empty( $workflow->section_3_completed_at ) &&
-        (string) $workflow->section_3_assignment_revision ===
-        $assignment_revision
-    ) {
-        $fail(
-            'The Pre Production Checks have already been completed.',
-            409
-        );
-    }
-
-    /*
-     * 9. Retrieve the existing question record.
-     */
-    $record = md_calendar_get_pre_production_check(
-        $shipment_id,
-        $assignment_revision,
-        $question_no
-    );
-
-    if ( is_wp_error( $record ) ) {
-
-        $fail(
-            $record->get_error_message(),
-            500
-        );
-    }
-
-    $state = md_calendar_get_standard_check_state(
-        $record
-    );
-
-    if ( is_wp_error( $state ) ) {
-
-        $fail(
-            $state->get_error_message(),
-            500
-        );
-    }
-
-
-    /*
-    * Enforce shared assessment and authorisation locks.
-    */
-    $locks = md_calendar_get_pre_production_lock_state(
-        $shipment
-    );
-
-    if ( is_wp_error( $locks ) ) {
-
-        $fail(
-            'Unable to validate the shipment authorisation state.',
-            500
-        );
-    }
-
-    /*
-    * No assessment changes following final completion.
-    */
-    if ( $locks['section_3_complete'] ) {
-
-        $fail(
-            'The Pre Production Checks have already been completed.',
-            409
-        );
-    }
-
-    /*
-    * No further question changes following completed
-    * manufacturing authorisation.
-    */
-    if (
-        $locks['concession_submitted'] ||
-        $locks['automatic_internal_completed']
-    ) {
-
-        $fail(
-            'The assessment is locked following manufacturing authorisation.',
-            409
-        );
-    }
-
-    /*
-    * Prevent Operator amendments following the first
-    * successful internal approval.
-    *
-    * Superadmins may continue approving outstanding
-    * negative answers.
-    */
-    if (
-        $locks['assessment_locked'] &&
-        'approve_no' !== $operation
-    ) {
-
-        $fail(
-            'The assessment is locked following Superadmin authorisation.',
-            409
-        );
-    }
-
-
-    $permissions =
-        md_calendar_get_standard_check_permissions(
-            $shipment,
-            $record,
-            $state
-        );
-
-    $answer_data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if ( is_wp_error( $answer_data ) ) {
-
-        $fail(
-            $answer_data->get_error_message(),
-            500
-        );
-    }
-
-    /*
-     * 10. Prevent outdated browser requests.
-     */
-    if (
-        $answer_token !==
-        $state['answer_token']
-    ) {
-        $fail(
-            'The question has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * 11. Prepare database values.
-     *
-     * All identities and timestamps are
-     * generated by PHP, not the browser.
-     */
-    $current_user_id = get_current_user_id();
-
-    $now = current_time(
-        'mysql',
-        true
-    );
-
-    $update_data = array(
-        'updated_at' => $now
-    );
-
-    $message = '';
-
-    /*
-    * Stock shortage notification variables.
-    */
-    $send_stock_shortage_email = false;
-
-    $notification_token = '';
-
-    $notification_status = 'not_required';
-
-    $notification_warning = '';
-
-    /*
-     * 12. Process the requested operation.
-     */
-    switch ( $operation ) {
-
-        /*
-         * Positive answer.
-         */
-        case 'submit_yes':
-
-            if ( ! $permissions['can_answer'] ) {
-
-                $fail(
-                    'You cannot submit an answer to this question.',
-                    403
-                );
-            }
-
-            $answer_data['answer'] = 'yes';
-
-            $answer_data['answer_token'] =
-                wp_generate_uuid4();
-
-            /*
-            * Explicitly record positive Operator completion.
-            */
-            unset( $answer_data['approval_method'] );
-
-            $answer_data['completion_method'] =
-                'operator_positive';    
-
-            $update_data['answered_by'] =
-                $current_user_id;
-
-            $update_data['answered_at'] = $now;
-
-            $update_data['approval_required'] = 0;
-
-            $update_data['approved_by'] = null;
-
-            $update_data['approved_at'] = null;
-
-            $update_data['completed_by'] =
-                $current_user_id;
-
-            $update_data['completed_at'] = $now;
-
-            $message = 'Question successfully completed.';
-
-            break;
-
-        /*
-         * Negative answer.
-         */
-        case 'record_no':
-
-            if ( ! $permissions['can_answer'] ) {
-
-                $fail(
-                    'You cannot submit an answer to this question.',
-                    403
-                );
-            }
-
-            $answer_data['answer'] = 'no';
-
-            $answer_data['answer_token'] =
-                wp_generate_uuid4();
-
-            $update_data['answered_by'] =
-                $current_user_id;
-
-            $update_data['answered_at'] = $now;
-
-            $update_data['approval_required'] = 1;
-
-            $update_data['approved_by'] = null;
-
-            $update_data['approved_at'] = null;
-
-            /* NEW CODE*/
-
-            $update_data['completed_by'] = null;
-
-            $update_data['completed_at'] = null;
-
-            /*
-            * Question 1 stock shortage notification.
-            */
-            if ( 1 === $question_no ) {
-
-                $existing_notification_status =
-                    isset( $answer_data['notification_status'] )
-                    ? $answer_data['notification_status']
-                    : '';
-
-                /*
-                * Reserve a notification only if one has
-                * not already been sent or reserved.
-                *
-                * A previously failed notification may
-                * be retried following a Reset.
-                */
-                if (
-                    in_array(
-                        $existing_notification_status,
-                        array( '', 'failed' ),
-                        true
-                    )
-                ) {
-
-                    $notification_token =
-                        wp_generate_uuid4();
-
-                    $answer_data['notification_status'] =
-                        'pending';
-
-                    $answer_data['notification_token'] =
-                        $notification_token;
-
-                    $answer_data['notification_requested_at'] =
-                        $now;
-
-                    $send_stock_shortage_email = true;
-
-                    $notification_status = 'pending';
-
-                } elseif (
-                    'sent' === $existing_notification_status
-                ) {
-
-                    $notification_status = 'already_sent';
-
-                } elseif (
-                    'pending' === $existing_notification_status
-                ) {
-
-                    $notification_status = 'pending';
-
-                    $notification_warning =
-                        'A stock shortage notification has already been reserved. Please contact a Calendar Superadmin if it has not been received.';
-
-                } else {
-
-                    $fail(
-                        'The saved notification status is invalid.',
-                        500
-                    );
-                }
-            }
-
-            $message = 'Negative answer recorded. Line Manager approval is required.';
-
-            break;
-
-            /* NEW CODE*/
-        /*
-         * Calendar Superadmin approval.
-         */
-        case 'approve_no':
-
-            if ( ! $permissions['can_approve'] ) {
-
-                $fail(
-                    'You do not have permission to approve this answer.',
-                    403
-                );
-            }
-
-            /*
-             * Explicit additional safeguard
-             * against self-approval.
-             */
-            if (
-                ! $record ||
-                (int) $record->answered_by ===
-                $current_user_id
-            ) {
-                $fail(
-                    'You cannot approve your own negative answer.',
-                    403
-                );
-            }
-
-            /*
-            * Explicitly record internal authorisation methods.
-            */
-            $answer_data['approval_method'] = 'internal';
-
-            $answer_data['completion_method'] = 'internal_approval';
-
-            $update_data['approved_by'] =
-                $current_user_id;
-
-            $update_data['approved_at'] = $now;
-
-            $update_data['completed_by'] =
-                $current_user_id;
-
-            $update_data['completed_at'] = $now;
-
-            $message = 'Line Manager approval successfully recorded.';
-
-            break;
-
-        /*
-         * Reset an unapproved negative answer.
-         */
-        case 'reset':
-
-            if ( ! $permissions['can_reset'] ) {
-
-                $fail(
-                    'You cannot reset this question.',
-                    403
-                );
-            }
-
-            unset( $answer_data['answer'] );
-
-            /*
-             * Generate a new token so that
-             * previously opened browser tabs
-             * cannot submit outdated requests.
-             */
-            $answer_data['answer_token'] =
-                wp_generate_uuid4();
-
-            /*
-             * Retain other JSON data, including
-             * future email notification history.
-             */
-            $update_data['answered_by'] = null;
-
-            $update_data['answered_at'] = null;
-
-            $update_data['approval_required'] = 0;
-
-            $update_data['approved_by'] = null;
-
-            $update_data['approved_at'] = null;
-
-            $update_data['completed_by'] = null;
-
-            $update_data['completed_at'] = null;
-
-            $message = 'Question successfully reset.';
-
-            break;
-    }
-
-    /*
-     * 13. Encode question data.
-     */
-    $encoded_data = wp_json_encode(
-        $answer_data
-    );
-
-    if ( false === $encoded_data ) {
-
-        $fail(
-            'Unable to encode the question data.',
-            500
-        );
-    }
-
-    $update_data['answer_data'] = $encoded_data;
-
-    /*
-     * 14. Database record identifier.
-     */
-    $where = array(
-        'shipment_id'         => $shipment_id,
-        'assignment_revision' => $assignment_revision,
-        'question_no'         => $question_no
-    );
-
-    $where_format = array(
-        '%d',
-        '%s',
-        '%d'
-    );
-
-    /*
-     * Database column formats.
-     */
-    $column_formats = array(
-        'shipment_id'         => '%d',
-        'assignment_revision' => '%s',
-        'question_no'         => '%d',
-        'answer_data'         => '%s',
-        'answered_by'         => '%d',
-        'answered_at'         => '%s',
-        'approval_required'   => '%d',
-        'approved_by'         => '%d',
-        'approved_at'         => '%s',
-        'completed_by'        => '%d',
-        'completed_at'        => '%s',
-        'created_at'          => '%s',
-        'updated_at'          => '%s'
-    );
-
-    /*
-     * 15. Update or insert question record.
-     */
-    if ( $record ) {
-
-        $formats = array();
-
-        foreach ( $update_data as $column => $value ) {
-
-            $formats[] = $column_formats[ $column ];
-        }
-
-        $result = $wpdb->update(
-            $checks_table,
-            $update_data,
-            $where,
-            $formats,
-            $where_format
-        );
-
-    } else {
-
-        $insert_data = array_merge(
-            $where,
-            $update_data,
-            array(
-                'created_at' => $now
-            )
-        );
-
-        $formats = array();
-
-        foreach ( $insert_data as $column => $value ) {
-
-            $formats[] = $column_formats[ $column ];
-        }
-
-        $result = $wpdb->insert(
-            $checks_table,
-            $insert_data,
-            $formats
-        );
-    }
-
-    if ( false === $result ) {
-
-        $fail(
-            'Unable to save the question to the database.',
-            500
-        );
-    }
-
-    /*
-     * 16. Retrieve and verify the saved record.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $assignment_revision,
-            $question_no
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        ! $saved_record
-    ) {
-        $fail(
-            'Unable to verify the saved question.',
-            500
-        );
-    }
-
-    $saved_state =
-        md_calendar_get_standard_check_state(
-            $saved_record
-        );
-
-    if ( is_wp_error( $saved_state ) ) {
-
-        $fail(
-            $saved_state->get_error_message(),
-            500
-        );
-    }
-
-    /*
-     * Verify the expected operation result.
-     */
-    $verified = false;
-
-    switch ( $operation ) {
-
-        case 'submit_yes':
-
-            $verified = (
-                'yes' === $saved_state['answer'] &&
-                $saved_state['completed'] &&
-                (int) $saved_record->completed_by ===
-                $current_user_id
-            );
-
-            break;
-
-        case 'record_no':
-
-            $verified = (
-                'no' === $saved_state['answer'] &&
-                $saved_state['approval_required'] &&
-                ! $saved_state['approved'] &&
-                ! $saved_state['completed'] &&
-                (int) $saved_record->answered_by ===
-                $current_user_id
-            );
-
-            break;
-
-        case 'approve_no':
-
-            $verified = (
-                'no' === $saved_state['answer'] &&
-                $saved_state['approved'] &&
-                $saved_state['completed'] &&
-                (int) $saved_record->approved_by ===
-                $current_user_id
-            );
-
-            break;
-
-        case 'reset':
-
-            $verified = (
-                '' === $saved_state['answer'] &&
-                ! $saved_state['approval_required'] &&
-                ! $saved_state['approved'] &&
-                ! $saved_state['completed'] &&
-                null === $saved_record->answered_by &&
-                null === $saved_record->answered_at &&
-                null === $saved_record->approved_by &&
-                null === $saved_record->approved_at &&
-                null === $saved_record->completed_by &&
-                null === $saved_record->completed_at
-            );
-
-            break;
-    }
-
-    if (
-        ! $verified ||
-        $saved_state['answer_token'] !==
-        $answer_data['answer_token']
-    ) {
-        $fail(
-            'The saved question could not be verified.',
-            500
-        );
-    }
-    
-
-    /*
-    * Verify the resulting authorisation locks before
-    * committing a successful internal approval.
-    */
-    if ( 'approve_no' === $operation ) {
-
-        /*
-        * Automatically complete Question 7 when all
-        * qualifying internal approval dependencies
-        * have been satisfied.
-        *
-        * This remains part of the existing transaction.
-        */
-        $automatic_completion =
-            md_calendar_maybe_complete_manufacturing_internally(
-                $shipment,
-                $current_user_id,
-                $now
-            );
-
-        if ( is_wp_error( $automatic_completion ) ) {
-
-            $fail(
-                $automatic_completion->get_error_message(),
-                500
-            );
-
-        }
-
-        /*
-        * Verify the resulting authorisation locks.
-        */
-        $approval_locks =
-            md_calendar_get_pre_production_lock_state(
-                $shipment
-            );
-
-
-        if (
-            is_wp_error( $approval_locks ) ||
-            ! is_array( $approval_locks ) ||
-            true !== ( $approval_locks['has_internal_approval'] ?? false ) ||
-            true !== ( $approval_locks['assessment_locked'] ?? false ) ||
-            true !== ( $approval_locks['operator_assignment_locked'] ?? false ) ||
-            true !== ( $approval_locks['machine_assignment_locked'] ?? false )
-        ) {
-
-            $fail(
-                'Unable to verify the authorisation locks. No approval changes have been saved.',
-                500
-            );
-
-        }
-
-    }
-
-    /*
-     * 17. Calculate updated user permissions.
-     */
-    $saved_permissions =
-        md_calendar_get_standard_check_permissions(
-            $shipment,
-            $saved_record,
-            $saved_state
-        );
-
-    /*
-     * 18. Commit database changes.
-     */
-    if (
-        false === $wpdb->query( 'COMMIT' )
-    ) {
-        $fail(
-            'Unable to commit the question changes.',
-            500
-        );
-    }
-
-    /* NEW CODE */
-    /*
-    * 19. Stock shortage notification.
-    *
-    * Send only after the question transaction
-    * has been successfully committed.
-    */
-    if ( $send_stock_shortage_email ) {
-
-        try {
-
-            $email_result =
-                md_calendar_send_stock_shortage_email(
-                    $shipment,
-                    $current_user_id
-                );
-
-        } catch ( Throwable $exception ) {
-
-            /*
-            * The outcome is uncertain if an
-            * exception interrupts mail processing.
-            *
-            * Retain the pending reservation.
-            */
-            $email_result = null;
-
-            error_log(
-                '[Calendar V2] Stock shortage email processing interrupted. Shipment ID: ' .
-                $shipment_id
-            );
-        }
-
-        if ( null === $email_result ) {
-
-            $notification_status = 'pending';
-
-            $notification_warning =
-                'The negative answer was saved, but the email notification outcome could not be confirmed. Please contact a Calendar Superadmin.';
-
-        } else {
-
-            $email_sent = (
-                true === $email_result
-            );
-
-            $notification_result =
-                md_calendar_record_stock_shortage_result(
-                    $shipment_id,
-                    $assignment_revision,
-                    $notification_token,
-                    $email_sent
-                );
-
-            if ( is_wp_error( $notification_result ) ) {
-
-                $notification_status = 'pending';
-
-                $notification_warning =
-                    'The negative answer was saved, but the email notification result could not be recorded. Please contact a Calendar Superadmin.';
-
-                error_log(
-                    '[Calendar V2] Stock shortage notification result could not be recorded. Shipment ID: ' .
-                    $shipment_id
-                );
-
-            } elseif ( $email_sent ) {
-
-                $notification_status = 'sent';
-
-                $message .=
-                    ' Stock shortage email notification sent.';
-
-            } else {
-
-                $notification_status = 'failed';
-
-                $notification_warning =
-                    'The negative answer was saved, but the stock shortage email could not be sent. Please contact a Calendar Superadmin.';
-
-                error_log(
-                    '[Calendar V2] Stock shortage email failed. Shipment ID: ' .
-                    $shipment_id
-                );
-            }
-        }
-    }
-    /* NEW CODE */
-
-
-    /*
-    * 20. Return the successfully saved state.
-    */
-    wp_send_json_success(
-        array(
-            'shipment_id'         => $shipment_id,
-            'assignment_revision' => $assignment_revision,
-            'question_no'         => $question_no,
-            'operation'           => $operation,
-            'state'               => $saved_state,
-            'permissions'         => $saved_permissions,
-            'notification_status' => $notification_status,
-            'notification_warning'=> $notification_warning,
-            'message'             => $message
-        )
-    );
+    md_calendar_v2_handle_question_mutation( 'standard' );
 }
 
 add_action(
@@ -11276,920 +5570,7 @@ add_action(
  * The overall answer is calculated server-side.
  */
 function md_calendar_adhesive_check_save() {
-
-    global $wpdb;
-
-    /*
-     * 1. Security checks.
-     */
-    if (
-        ! check_ajax_referer(
-            'md_calendar_section_3_nonce',
-            'nonce',
-            false
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid security token.'
-            ),
-            403
-        );
-    }
-
-    if ( ! current_user_can( 'manage_woocommerce' ) ) {
-
-        wp_send_json_error(
-            array(
-                'message' => 'You do not have permission to perform this action.'
-            ),
-            403
-        );
-    }
-
-    /*
-     * 2. Validate the common request fields.
-     */
-    $required_fields = array(
-        'shipment_id',
-        'assignment_revision',
-        'question_no',
-        'operation',
-        'answer_token'
-    );
-
-    foreach ( $required_fields as $field ) {
-
-        if (
-            ! isset( $_POST[ $field ] ) ||
-            ! is_string( $_POST[ $field ] )
-        ) {
-            wp_send_json_error(
-                array(
-                    'message' => 'Invalid or missing request data.'
-                ),
-                400
-            );
-        }
-    }
-
-    $shipment_id = filter_var(
-        wp_unslash( $_POST['shipment_id'] ),
-        FILTER_VALIDATE_INT,
-        array(
-            'options' => array(
-                'min_range' => 1
-            )
-        )
-    );
-
-    $assignment_revision = wp_unslash(
-        $_POST['assignment_revision']
-    );
-
-    $operation = wp_unslash(
-        $_POST['operation']
-    );
-
-    $answer_token = wp_unslash(
-        $_POST['answer_token']
-    );
-
-    /*
-     * Question number is fixed server-side.
-     */
-    $question_no = 5;
-
-    if (
-        false === $shipment_id ||
-        '5' !== wp_unslash( $_POST['question_no'] ) ||
-        ! preg_match(
-            '/\A(?:0|[1-9][0-9]{0,19})\z/',
-            $assignment_revision
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid shipment or question information.'
-            ),
-            400
-        );
-    }
-
-    if (
-        ! in_array(
-            $operation,
-            array(
-                'submit_answers',
-                'approve_no'
-            ),
-            true
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid adhesive question operation.'
-            ),
-            400
-        );
-    }
-
-    if (
-        '' !== $answer_token &&
-        ! wp_is_uuid( $answer_token, 4 )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Invalid answer identifier.'
-            ),
-            400
-        );
-    }
-
-    /*
-     * 3. Validate submitted adhesive answers.
-     *
-     * Empty strings from the browser represent
-     * non-applicable supplementary answers.
-     */
-    $validated_answers = null;
-
-    if ( 'submit_answers' === $operation ) {
-
-        $adhesive_fields = array(
-            'adhesive_type',
-            'adhesive_matches',
-            'adhesive_side_identified'
-        );
-
-        foreach ( $adhesive_fields as $field ) {
-
-            if (
-                ! isset( $_POST[ $field ] ) ||
-                ! is_string( $_POST[ $field ] )
-            ) {
-                wp_send_json_error(
-                    array(
-                        'message' => 'Invalid or missing adhesive answers.'
-                    ),
-                    400
-                );
-            }
-        }
-
-        $adhesive_type = wp_unslash(
-            $_POST['adhesive_type']
-        );
-
-        $adhesive_matches = wp_unslash(
-            $_POST['adhesive_matches']
-        );
-
-        $adhesive_side_identified = wp_unslash(
-            $_POST['adhesive_side_identified']
-        );
-
-        if ( '' === $adhesive_matches ) {
-            $adhesive_matches = null;
-        }
-
-        if ( '' === $adhesive_side_identified ) {
-            $adhesive_side_identified = null;
-        }
-
-        $validated_answers =
-            md_calendar_validate_adhesive_answers(
-                $adhesive_type,
-                $adhesive_matches,
-                $adhesive_side_identified
-            );
-
-        if ( is_wp_error( $validated_answers ) ) {
-
-            wp_send_json_error(
-                array(
-                    'message' =>
-                        $validated_answers->get_error_message()
-                ),
-                400
-            );
-        }
-    }
-
-    /*
-     * 4. Database tables.
-     */
-    $shipment_table = $wpdb->prefix .
-        'split_schedule_orders';
-
-    $checks_table = $wpdb->prefix .
-        'md_calendar_pre_production_checks';
-
-    /*
-     * 5. Start database transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        wp_send_json_error(
-            array(
-                'message' => 'Unable to start database transaction.'
-            ),
-            500
-        );
-    }
-
-    /*
-     * Roll back before returning any error.
-     */
-    $fail = function(
-        $message,
-        $status = 400
-    ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
-
-        wp_send_json_error(
-            array(
-                'message' => $message
-            ),
-            $status
-        );
-    };
-
-    /*
-     * 6. Retrieve and lock the shipment.
-     */
-    $shipment = $wpdb->get_row(
-        $wpdb->prepare(
-            "SELECT *
-             FROM {$shipment_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
-        )
-    );
-
-    if ( ! empty( $wpdb->last_error ) ) {
-
-        $fail(
-            'Unable to retrieve the shipment.',
-            500
-        );
-    }
-
-    if ( ! $shipment ) {
-
-        $fail(
-            'The requested shipment could not be found.',
-            404
-        );
-    }
-
-    /*
-     * 7. Verify the assignment revision.
-     */
-    if (
-        (string) $shipment->assignment_revision !==
-        $assignment_revision
-    ) {
-        $fail(
-            'The shipment assignment has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * 8. Verify Section 2 completion.
-     */
-    $workflow = md_calendar_get_shipment_workflow(
-        $shipment_id
-    );
-
-    if ( is_wp_error( $workflow ) ) {
-
-        $fail(
-            $workflow->get_error_message(),
-            500
-        );
-    }
-
-    if (
-        ! md_calendar_is_section_2_complete(
-            $shipment,
-            $workflow
-        )
-    ) {
-        $fail(
-            'Section 2 must be completed before answering the Pre Production Checks.',
-            409
-        );
-    }
-
-    /*
-     * 9. Prevent changes after Section 3 completion.
-     */
-    if (
-        ! empty( $workflow->section_3_completed_at ) &&
-        (string) $workflow->section_3_assignment_revision ===
-        $assignment_revision
-    ) {
-        $fail(
-            'The Pre Production Checks have already been completed.',
-            409
-        );
-    }
-
-    /*
-     * 10. Retrieve and validate the saved response.
-     */
-    $record = md_calendar_get_pre_production_check(
-        $shipment_id,
-        $assignment_revision,
-        $question_no
-    );
-
-    if ( is_wp_error( $record ) ) {
-
-        $fail(
-            $record->get_error_message(),
-            500
-        );
-    }
-
-    $state = md_calendar_get_adhesive_check_state(
-        $record
-    );
-
-    if ( is_wp_error( $state ) ) {
-
-        $fail(
-            $state->get_error_message(),
-            500
-        );
-    }
-
-    /*
-    * Enforce shared assessment and authorisation locks.
-    */
-    $locks = md_calendar_get_pre_production_lock_state(
-        $shipment
-    );
-
-    if ( is_wp_error( $locks ) ) {
-
-        $fail(
-            'Unable to validate the shipment authorisation state.',
-            500
-        );
-    }
-
-    /*
-    * No assessment changes following final completion.
-    */
-    if ( $locks['section_3_complete'] ) {
-
-        $fail(
-            'The Pre Production Checks have already been completed.',
-            409
-        );
-    }
-
-    /*
-    * No further question changes following completed
-    * manufacturing authorisation.
-    */
-    if (
-        $locks['concession_submitted'] ||
-        $locks['automatic_internal_completed']
-    ) {
-
-        $fail(
-            'The assessment is locked following manufacturing authorisation.',
-            409
-        );
-    }
-
-    /*
-    * Prevent Operator amendments following the first
-    * successful internal approval.
-    *
-    * Superadmins may continue approving outstanding
-    * negative answers.
-    */
-    if (
-        $locks['assessment_locked'] &&
-        'approve_no' !== $operation
-    ) {
-
-        $fail(
-            'The assessment is locked following Superadmin authorisation.',
-            409
-        );
-    }
-
-    $permissions =
-        md_calendar_get_adhesive_check_permissions(
-            $shipment,
-            $record
-        );
-
-    /*
-     * 11. Reject outdated answer tokens.
-     */
-    if ( $state['answer_token'] !== $answer_token ) {
-
-        $fail(
-            'The adhesive response has changed. Please refresh the page.',
-            409
-        );
-    }
-
-    /*
-     * 12. Prepare common database values.
-     */
-    $user_id = get_current_user_id();
-
-    $now = current_time( 'mysql', true );
-
-    $answer_data =
-        md_calendar_get_pre_production_answer_data(
-            $record
-        );
-
-    if ( is_wp_error( $answer_data ) ) {
-
-        $fail(
-            $answer_data->get_error_message(),
-            500
-        );
-    }
-
-    $values = array();
-
-    $expected_answer = '';
-    $expected_completed = false;
-    $expected_approved = false;
-
-    /*
-     * 13. Submit the complete adhesive response.
-     */
-    if ( 'submit_answers' === $operation ) {
-
-        if ( ! $permissions['can_answer'] ) {
-
-            $fail(
-                'You do not have permission to answer this question.',
-                403
-            );
-        }
-
-        $requires_approval = (
-            'no' === $validated_answers['answer']
-        );
-
-
-        /*
-        * Preserve previously archived answers before
-        * preparing a fresh adhesive response.
-        */
-        $answer_history = array();
-
-        if ( array_key_exists( 'answer_history', $answer_data ) ) {
-
-            if ( ! is_array( $answer_data['answer_history'] ) ) {
-
-                $fail(
-                    'The saved adhesive answer history is invalid.',
-                    500
-                );
-
-            }
-
-            $answer_history = $answer_data['answer_history'];
-
-        }
-
-        /*
-        * Prepare the new adhesive response.
-        */
-        $answer_data = array(
-            'answer' =>
-                $validated_answers['answer'],
-
-            'answer_token' =>
-                wp_generate_uuid4(),
-
-            'adhesive_type' =>
-                $validated_answers['adhesive_type'],
-
-            'adhesive_matches' =>
-                $validated_answers['adhesive_matches'],
-
-            'adhesive_side_identified' =>
-                $validated_answers['adhesive_side_identified']
-        );
-
-        /*
-        * Restore previously archived answers.
-        */
-        if ( ! empty( $answer_history ) ) {
-
-            $answer_data['answer_history'] =
-                $answer_history;
-
-        }
-
-        /*
-        * Explicitly record positive completion.
-        */
-        if ( ! $requires_approval ) {
-
-            $answer_data['completion_method'] =
-                'operator_positive';
-
-        }
-
-
-        $values = array(
-            'answered_by'       => $user_id,
-            'answered_at'       => $now,
-            'approval_required' => $requires_approval ? 1 : 0,
-            'approved_by'       => null,
-            'approved_at'       => null,
-            'completed_by'      => $requires_approval ? null : $user_id,
-            'completed_at'      => $requires_approval ? null : $now
-        );
-
-        $expected_answer = $validated_answers['answer'];
-
-        $expected_completed = ! $requires_approval;
-
-        $message = $requires_approval
-            ? 'Line Manager approval is required.'
-            : 'Question successfully completed.';
-    }
-
-    /*
-     * 14. Approve a saved negative response.
-     */
-    elseif ( 'approve_no' === $operation ) {
-
-        if ( ! $permissions['can_approve'] ) {
-
-            $fail(
-                'You do not have permission to approve this response.',
-                403
-            );
-        }
-
-        /*
-        * Explicitly record internal authorisation methods.
-        */
-        $answer_data['approval_method'] = 'internal';
-
-        $answer_data['completion_method'] = 'internal_approval';
-
-        /*
-         * Preserve the original adhesive selection,
-         * supplementary answers and answer token.
-         */
-        $values = array(
-            'approved_by'  => $user_id,
-            'approved_at'  => $now,
-            'completed_by' => $user_id,
-            'completed_at' => $now
-        );
-
-        $expected_answer = 'no';
-        $expected_completed = true;
-        $expected_approved = true;
-
-        $message = 'Question successfully completed.';
-    }
-
-    /*
-     * 15. Reset a response awaiting approval.
-     */
-    elseif ( 'reset' === $operation ) {
-
-        if ( ! $permissions['can_reset'] ) {
-
-            $fail(
-                'You do not have permission to reset this response.',
-                403
-            );
-        }
-
-        /*
-         * Clear all answers and generate a new token.
-         */
-        $answer_data = array(
-            'answer_token' => wp_generate_uuid4()
-        );
-
-        $values = array(
-            'answered_by'       => null,
-            'answered_at'       => null,
-            'approval_required' => 0,
-            'approved_by'       => null,
-            'approved_at'       => null,
-            'completed_by'      => null,
-            'completed_at'      => null
-        );
-
-        $expected_answer = '';
-        $expected_completed = false;
-        $expected_approved = false;
-
-        $message = 'Question successfully reset.';
-    }
-
-    /*
-     * 16. Encode the validated JSON.
-     */
-    $encoded_answer_data = wp_json_encode(
-        $answer_data
-    );
-
-    if ( false === $encoded_answer_data ) {
-
-        $fail(
-            'Unable to encode the adhesive response.',
-            500
-        );
-    }
-
-    $values['answer_data'] = $encoded_answer_data;
-
-    $values['updated_at'] = $now;
-
-    /*
-     * Explicit database field formats.
-     */
-    $field_formats = array(
-        'shipment_id'         => '%d',
-        'assignment_revision' => '%s',
-        'question_no'         => '%d',
-        'answer_data'         => '%s',
-        'answered_by'         => '%d',
-        'answered_at'         => '%s',
-        'approval_required'   => '%d',
-        'approved_by'         => '%d',
-        'approved_at'         => '%s',
-        'completed_by'        => '%d',
-        'completed_at'        => '%s',
-        'created_at'          => '%s',
-        'updated_at'          => '%s'
-    );
-
-    /*
-     * 17. Insert or update the current response.
-     */
-    if ( null === $record ) {
-
-        $values['shipment_id'] = $shipment_id;
-
-        $values['assignment_revision'] =
-            $assignment_revision;
-
-        $values['question_no'] = $question_no;
-
-        $values['created_at'] = $now;
-
-        $formats = array();
-
-        foreach ( $values as $field => $value ) {
-
-            $formats[] = $field_formats[ $field ];
-        }
-
-        $result = $wpdb->insert(
-            $checks_table,
-            $values,
-            $formats
-        );
-
-    } else {
-
-        $formats = array();
-
-        foreach ( $values as $field => $value ) {
-
-            $formats[] = $field_formats[ $field ];
-        }
-
-        $result = $wpdb->update(
-            $checks_table,
-            $values,
-            array(
-                'shipment_id'         => $shipment_id,
-                'assignment_revision' => $assignment_revision,
-                'question_no'         => $question_no
-            ),
-            $formats,
-            array(
-                '%d',
-                '%s',
-                '%d'
-            )
-        );
-    }
-
-    if ( false === $result ) {
-
-        $fail(
-            'Unable to save the adhesive response.',
-            500
-        );
-    }
-
-    /*
-     * 18. Read back and validate the saved record.
-     */
-    $saved_record =
-        md_calendar_get_pre_production_check(
-            $shipment_id,
-            $assignment_revision,
-            $question_no
-        );
-
-    if (
-        is_wp_error( $saved_record ) ||
-        null === $saved_record
-    ) {
-        $fail(
-            'Unable to verify the saved adhesive response.',
-            500
-        );
-    }
-
-    $saved_state =
-        md_calendar_get_adhesive_check_state(
-            $saved_record
-        );
-
-    if ( is_wp_error( $saved_state ) ) {
-
-        $fail(
-            $saved_state->get_error_message(),
-            500
-        );
-    }
-
-    /*
-     * Confirm the expected saved outcome.
-     */
-    if (
-        $saved_state['answer'] !== $expected_answer ||
-        $saved_state['answer_token'] !==
-            $answer_data['answer_token'] ||
-        $saved_state['completed'] !==
-            $expected_completed ||
-        $saved_state['approved'] !==
-            $expected_approved
-    ) {
-        $fail(
-            'The saved adhesive response could not be verified.',
-            500
-        );
-    }
-
-    /*
-     * Confirm the individual adhesive answers.
-     */
-    $expected_adhesive_type =
-        $answer_data['adhesive_type'] ?? '';
-
-    $expected_adhesive_matches =
-        $answer_data['adhesive_matches'] ?? null;
-
-    $expected_adhesive_side =
-        $answer_data['adhesive_side_identified'] ?? null;
-
-    if (
-        $saved_state['adhesive_type'] !==
-            $expected_adhesive_type ||
-        $saved_state['adhesive_matches'] !==
-            $expected_adhesive_matches ||
-        $saved_state['adhesive_side_identified'] !==
-            $expected_adhesive_side
-    ) {
-        $fail(
-            'The saved supplementary answers could not be verified.',
-            500
-        );
-    }
-
-    /*
-    * Verify the resulting authorisation locks before
-    * committing a successful internal approval.
-    */
-    if ( 'approve_no' === $operation ) {
-
-        /*
-        * Automatically complete Question 7 when all
-        * qualifying internal approval dependencies
-        * have been satisfied.
-        *
-        * This remains part of the existing transaction.
-        */
-        $automatic_completion =
-            md_calendar_maybe_complete_manufacturing_internally(
-                $shipment,
-                $user_id,
-                $now
-            );
-
-        if ( is_wp_error( $automatic_completion ) ) {
-
-            $fail(
-                $automatic_completion->get_error_message(),
-                500
-            );
-
-        }
-
-        /*
-        * Verify the resulting authorisation locks.
-        */
-        $approval_locks =
-            md_calendar_get_pre_production_lock_state(
-                $shipment
-            );
-
-        if (
-            is_wp_error( $approval_locks ) ||
-            ! is_array( $approval_locks ) ||
-            true !== ( $approval_locks['has_internal_approval'] ?? false ) ||
-            true !== ( $approval_locks['assessment_locked'] ?? false ) ||
-            true !== ( $approval_locks['operator_assignment_locked'] ?? false ) ||
-            true !== ( $approval_locks['machine_assignment_locked'] ?? false )
-        ) {
-
-            $fail(
-                'Unable to verify the authorisation locks. No approval changes have been saved.',
-                500
-            );
-
-        }
-
-    }
-
-    /*
-     * Calculate permissions for the new state.
-     */
-    $saved_permissions =
-        md_calendar_get_adhesive_check_permissions(
-            $shipment,
-            $saved_record
-        );
-
-    /*
-     * 19. Commit the transaction.
-     */
-    if (
-        false === $wpdb->query(
-            'COMMIT'
-        )
-    ) {
-        $fail(
-            'Unable to commit the adhesive response.',
-            500
-        );
-    }
-
-    /*
-     * 20. Return the confirmed database state.
-     *
-     * Question 5 does not generate email notifications.
-     */
-    wp_send_json_success(
-        array(
-            'shipment_id' =>
-                $shipment_id,
-
-            'assignment_revision' =>
-                $assignment_revision,
-
-            'question_no' =>
-                $question_no,
-
-            'operation' =>
-                $operation,
-
-            'state' =>
-                $saved_state,
-
-            'permissions' =>
-                $saved_permissions,
-
-            'message' =>
-                $message
-        )
-    );
+    md_calendar_v2_handle_question_mutation( 'adhesive' );
 }
 
 add_action(
@@ -12395,193 +5776,4282 @@ function md_calendar_send_stock_shortage_email(
  *
  * Preserve the latest question answer and approval state.
  */
-function md_calendar_record_stock_shortage_result(
-    $shipment_id,
-    $assignment_revision,
-    $notification_token,
-    $sent
+function md_calendar_record_stock_shortage_result( $shipment_id, $assignment_revision, $notification_token, $sent ) {
+    // Retain the existing callable name without permitting legacy
+    // notification evidence to be rewritten by the version 2 handler.
+    return md_calendar_v2_record_notification_outcome(
+        $shipment_id, $assignment_revision, 1, $notification_token, $sent
+    );
+}
+
+
+
+
+
+
+/**
+ * Retrieve the validated rules version of an existing
+ * Calendar shipment workflow.
+ *
+ * Returns:
+ * - int: Supported workflow rules version.
+ * - WP_Error: Invalid or unsupported workflow version.
+ *
+ * This function does not grant permission to modify
+ * the workflow.
+ */
+function md_calendar_get_workflow_rules_version( $workflow ) {
+
+    if (
+        ! is_object( $workflow ) ||
+        is_wp_error( $workflow ) ||
+        ! isset( $workflow->workflow_rules_version )
+    ) {
+
+        return new WP_Error(
+            'invalid_workflow_version',
+            'The shipment workflow version could not be established.'
+        );
+
+    }
+
+    $version = $workflow->workflow_rules_version;
+
+    /*
+     * Accept only supported integer values or their
+     * exact database string representations.
+     */
+    if (
+        ! in_array(
+            $version,
+            array( 1, '1', 2, '2' ),
+            true
+        )
+    ) {
+
+        return new WP_Error(
+            'unsupported_workflow_version',
+            'The shipment uses an unsupported workflow version.'
+        );
+
+    }
+
+    return (int) $version;
+
+}
+
+
+
+
+/**
+ * Retrieve the validated legacy classification
+ * of a shipment.
+ *
+ * Returns:
+ * - int: Supported legacy shipment classification.
+ * - WP_Error: Invalid or unsupported classification.
+ */
+function md_calendar_get_legacy_shipment_type( $shipment ) {
+
+    if (
+        ! is_object( $shipment ) ||
+        is_wp_error( $shipment ) ||
+        ! isset( $shipment->legacy_shipment_type )
+    ) {
+
+        return new WP_Error(
+            'invalid_legacy_shipment_type',
+            'The shipment classification could not be established.'
+        );
+
+    }
+
+    $legacy_type = $shipment->legacy_shipment_type;
+
+    if (
+        ! in_array(
+            $legacy_type,
+            array( 0, '0', 1, '1', 2, '2' ),
+            true
+        )
+    ) {
+
+        return new WP_Error(
+            'unsupported_legacy_shipment_type',
+            'The shipment has an unsupported legacy classification.'
+        );
+
+    }
+
+    return (int) $legacy_type;
+
+}
+
+
+
+
+/**
+ * Validate shipment and workflow eligibility for
+ * ordinary CR-01 Section 2 Save operations.
+ *
+ * This is an additional eligibility safeguard.
+ * It does not replace authentication, Operator,
+ * Machine or assignment revision validation.
+ *
+ * Returns:
+ * - true: Eligible for ordinary CR-01 Section 2 processing.
+ * - WP_Error: Processing is not permitted.
+ */
+function md_calendar_validate_section_2_save_eligibility(
+    $shipment,
+    $workflow
 ) {
 
-    global $wpdb;
-
-    $shipment_table = $wpdb->prefix .
-        'split_schedule_orders';
-
-    $checks_table = $wpdb->prefix .
-        'md_calendar_pre_production_checks';
-
-    if (
-        false === $wpdb->query(
-            'START TRANSACTION'
-        )
-    ) {
-        return new WP_Error(
-            'notification_transaction_failed',
-            'Unable to start notification transaction.'
+    /*
+     * Validate the historical shipment classification.
+     */
+    $legacy_type =
+        md_calendar_get_legacy_shipment_type(
+            $shipment
         );
+
+    if ( is_wp_error( $legacy_type ) ) {
+
+        return $legacy_type;
+
     }
 
-    $fail = function( $message ) use ( $wpdb ) {
-
-        $wpdb->query( 'ROLLBACK' );
+    /*
+     * Historical Made and Despatch shipments must
+     * not enter the ordinary pre-production workflow.
+     */
+    if ( 0 !== $legacy_type ) {
 
         return new WP_Error(
-            'notification_update_failed',
-            $message
+            'legacy_shipment_pre_production_blocked',
+            'This historical shipment cannot enter the ordinary pre-production workflow.'
         );
-    };
+
+    }
 
     /*
-     * Use the same shipment row lock as
-     * the standard question AJAX handler.
+     * Section 2 is a pre-production operation.
+     * Only Pending shipments are eligible.
      */
-    $locked_shipment = $wpdb->get_var(
-        $wpdb->prepare(
-            "SELECT id
-             FROM {$shipment_table}
-             WHERE id = %d
-             FOR UPDATE",
-            $shipment_id
+    if (
+        ! isset( $shipment->status ) ||
+        'pending' !== $shipment->status
+    ) {
+
+        return new WP_Error(
+            'invalid_pre_production_status',
+            'Only Pending shipments can complete Section 2.'
+        );
+
+    }
+
+    /*
+     * A database retrieval failure must never be
+     * treated as an absent workflow.
+     */
+    if ( is_wp_error( $workflow ) ) {
+
+        return $workflow;
+
+    }
+
+    /*
+     * No existing workflow.
+     *
+     * A new version 2 workflow may be created
+     * following successful Section 2 validation.
+     */
+    if ( null === $workflow ) {
+
+        return true;
+
+    }
+
+    /*
+     * Validate the existing workflow version.
+     */
+    $version =
+        md_calendar_get_workflow_rules_version(
+            $workflow
+        );
+
+    if ( is_wp_error( $version ) ) {
+
+        return $version;
+
+    }
+
+    /*
+     * Existing experimental version 1 workflows
+     * must not be silently converted or processed
+     * using the new CR-01 rules.
+     */
+    if ( 2 !== $version ) {
+
+        return new WP_Error(
+            'workflow_version_not_eligible',
+            'This workflow was created under an earlier rules version and cannot be modified through the current workflow.'
+        );
+
+    }
+
+    return true;
+
+}
+
+/**
+ * CR-01 / IMP-02A: canonical unsigned database integer.
+ *
+ * Accept exact PHP integer or database decimal-string values.
+ * Do not cast unsigned BIGINT values to PHP integers.
+ */
+function md_calendar_is_valid_evidence_uint(
+    $value,
+    $maximum = '18446744073709551615',
+    $allow_zero = false
+) {
+    if (
+        ( ! is_int( $value ) && ! is_string( $value ) ) ||
+        ! preg_match( '/\A(?:0|[1-9][0-9]*)\z/', (string) $value )
+    ) {
+        return false;
+    }
+
+    $value = (string) $value;
+
+    return (
+        ( $allow_zero || '0' !== $value ) &&
+        (
+            strlen( $value ) < strlen( $maximum ) ||
+            (
+                strlen( $value ) === strlen( $maximum ) &&
+                strcmp( $value, $maximum ) <= 0
+            )
         )
     );
+}
+
+
+/**
+ * Validate a saved UTC database timestamp without consulting
+ * the current user, machine configuration or current date.
+ */
+function md_calendar_is_valid_evidence_timestamp( $value ) {
 
     if (
-        ! empty( $wpdb->last_error ) ||
-        ! $locked_shipment
+        ! is_string( $value ) ||
+        ! preg_match(
+            '/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/',
+            $value
+        )
     ) {
-        return $fail(
-            'Unable to lock the shipment.'
-        );
+        return false;
     }
 
-    /*
-     * Retrieve the latest question record.
-     */
-    $record = md_calendar_get_pre_production_check(
-        $shipment_id,
-        $assignment_revision,
-        1
+    $date = DateTimeImmutable::createFromFormat(
+        '!Y-m-d H:i:s',
+        $value,
+        new DateTimeZone( 'UTC' )
     );
 
-    if (
-        is_wp_error( $record ) ||
-        ! $record
-    ) {
-        return $fail(
-            'Unable to retrieve the notification record.'
-        );
-    }
-
-    $data = md_calendar_get_pre_production_answer_data(
-        $record
+    return (
+        false !== $date &&
+        $date->format( 'Y-m-d H:i:s' ) === $value
     );
+}
 
-    if ( is_wp_error( $data ) ) {
 
-        return $fail(
-            $data->get_error_message()
-        );
-    }
+/**
+ * Validate the identity of a workflow against a shipment.
+ *
+ * This is structural evidence validation, not permission to
+ * edit the record and not legacy shipment classification.
+ */
+function md_calendar_has_valid_workflow_evidence_context(
+    $shipment,
+    $workflow
+) {
 
-    /*
-     * Verify the reserved notification.
-     */
     if (
+        ! is_object( $shipment ) ||
+        is_wp_error( $shipment ) ||
+        ! is_object( $workflow ) ||
+        is_wp_error( $workflow ) ||
         ! isset(
-            $data['notification_status'],
-            $data['notification_token']
-        ) ||
-        'pending' !== $data['notification_status'] ||
-        $notification_token !==
-        $data['notification_token']
+            $shipment->id,
+            $shipment->assigned_operator_id,
+            $shipment->assigned_machine_id,
+            $shipment->assignment_revision,
+            $workflow->shipment_id
+        )
     ) {
-        return $fail(
-            'The notification reservation is no longer valid.'
-        );
+        return false;
     }
 
-    $now = current_time(
-        'mysql',
-        true
-    );
-
-    /*
-     * Record the email result.
-     */
-    if ( $sent ) {
-
-        $data['notification_status'] = 'sent';
-
-        $data['notification_sent_at'] = $now;
-
-        unset(
-            $data['notification_failed_at']
-        );
-
-    } else {
-
-        $data['notification_status'] = 'failed';
-
-        $data['notification_failed_at'] = $now;
-    }
-
-    $encoded_data = wp_json_encode(
-        $data
-    );
-
-    if ( false === $encoded_data ) {
-
-        return $fail(
-            'Unable to encode notification data.'
-        );
-    }
-
-    /*
-     * Update only the JSON and modification timestamp.
-     */
-    $result = $wpdb->update(
-
-        $checks_table,
-
-        array(
-            'answer_data' => $encoded_data,
-            'updated_at'  => $now
-        ),
-
-        array(
-            'shipment_id'         => $shipment_id,
-            'assignment_revision' => $assignment_revision,
-            'question_no'         => 1
-        ),
-
-        array(
-            '%s',
-            '%s'
-        ),
-
-        array(
-            '%d',
-            '%s',
-            '%d'
+    return (
+        md_calendar_is_valid_evidence_uint(
+            $shipment->id,
+            '2147483647'
+        ) &&
+        md_calendar_is_valid_evidence_uint(
+            $workflow->shipment_id,
+            '2147483647'
+        ) &&
+        (string) $shipment->id === (string) $workflow->shipment_id &&
+        md_calendar_is_valid_evidence_uint(
+            $shipment->assigned_operator_id
+        ) &&
+        is_string( $shipment->assigned_machine_id ) &&
+        '' !== $shipment->assigned_machine_id &&
+        md_calendar_is_valid_evidence_uint(
+            $shipment->assignment_revision,
+            '18446744073709551615',
+            true
+        ) &&
+        ! is_wp_error(
+            md_calendar_get_workflow_rules_version( $workflow )
         )
     );
+}
 
-    if ( 1 !== $result ) {
 
-        return $fail(
-            'Unable to save the notification result.'
-        );
+/**
+ * Validate a formal section completion tuple against the
+ * recorded shipment assignment. Never consult live registries.
+ */
+function md_calendar_has_valid_section_completion_tuple(
+    $shipment,
+    $workflow,
+    $section
+) {
+
+    if (
+        ! in_array( $section, array( 2, 3 ), true ) ||
+        ! md_calendar_has_valid_workflow_evidence_context(
+            $shipment,
+            $workflow
+        )
+    ) {
+        return false;
+    }
+
+    $prefix = 'section_' . $section . '_';
+
+    $by = $workflow->{$prefix . 'completed_by'} ?? null;
+    $at = $workflow->{$prefix . 'completed_at'} ?? null;
+    $machine = $workflow->{$prefix . 'machine_id'} ?? null;
+    $revision = $workflow->{$prefix . 'assignment_revision'} ?? null;
+
+    return (
+        md_calendar_is_valid_evidence_uint( $by ) &&
+        (string) $by === (string) $shipment->assigned_operator_id &&
+        md_calendar_is_valid_evidence_timestamp( $at ) &&
+        is_string( $machine ) &&
+        $machine === $shipment->assigned_machine_id &&
+        md_calendar_is_valid_evidence_uint(
+            $revision,
+            '18446744073709551615',
+            true
+        ) &&
+        (string) $revision === (string) $shipment->assignment_revision
+    );
+}
+
+
+/**
+ * Section 2 saved evidence. The accepted snapshot remains
+ * independent of subsequent changes to the customer's profile.
+ *
+ * Version 1 retains the earlier acceptance interpretation.
+ * Version 2 requires acceptance and completion to be one event.
+ */
+function md_calendar_has_section_2_completion_evidence(
+    $shipment,
+    $workflow
+) {
+
+    if (
+        ! md_calendar_has_valid_section_completion_tuple(
+            $shipment,
+            $workflow,
+            2
+        )
+    ) {
+        return false;
+    }
+
+    $fields = array(
+        'critical_info_accepted_by',
+        'critical_info_accepted_at',
+        'critical_info_accepted_text',
+        'critical_info_accepted_hash',
+    );
+
+    foreach ( $fields as $field ) {
+        if ( ! property_exists( $workflow, $field ) ) {
+            return false;
+        }
+    }
+
+    $by = $workflow->critical_info_accepted_by;
+    $at = $workflow->critical_info_accepted_at;
+    $text = $workflow->critical_info_accepted_text;
+    $hash = $workflow->critical_info_accepted_hash;
+
+    if (
+        null === $by &&
+        null === $at &&
+        null === $text &&
+        null === $hash
+    ) {
+        return true;
     }
 
     if (
-        false === $wpdb->query(
-            'COMMIT'
+        ! md_calendar_is_valid_evidence_uint( $by ) ||
+        (string) $by !== (string) $workflow->section_2_completed_by ||
+        ! md_calendar_is_valid_evidence_timestamp( $at ) ||
+        ! is_string( $text ) ||
+        '' === $text ||
+        ! is_string( $hash ) ||
+        ! preg_match( '/\A[a-f0-9]{64}\z/', $hash )
+    ) {
+        return false;
+    }
+
+    if (
+        2 === md_calendar_get_workflow_rules_version( $workflow ) &&
+        $at !== $workflow->section_2_completed_at
+    ) {
+        return false;
+    }
+
+    return hash_equals(
+        $hash,
+        md_calendar_critical_information_hash( $text )
+    );
+}
+
+
+/**
+ * Section 3 formal Save evidence. Do not award completion
+ * merely because all eight questions currently look complete.
+ *
+ * Version 2 additionally requires Section 3 to follow Section 2.
+ * Question-specific/cross-question validation belongs to the
+ * separate Final Save validator, not this historical predicate.
+ */
+function md_calendar_has_section_3_completion_evidence(
+    $shipment,
+    $workflow
+) {
+
+    if (
+        ! md_calendar_has_section_2_completion_evidence(
+            $shipment,
+            $workflow
+        ) ||
+        ! md_calendar_has_valid_section_completion_tuple(
+            $shipment,
+            $workflow,
+            3
         )
     ) {
-        return $fail(
-            'Unable to commit the notification result.'
+        return false;
+    }
+
+    return (
+        1 === md_calendar_get_workflow_rules_version( $workflow ) ||
+        strcmp(
+            $workflow->section_3_completed_at,
+            $workflow->section_2_completed_at
+        ) >= 0
+    );
+}
+
+
+/**
+ * Identify existing Section 3 audit information.
+ * Missing fields are treated as invalid evidence, not an empty
+ * record that may safely be overwritten.
+ */
+function md_calendar_has_section_3_audit_fields( $workflow ) {
+
+    foreach (
+        array(
+            'section_3_completed_by',
+            'section_3_completed_at',
+            'section_3_machine_id',
+            'section_3_assignment_revision',
+        ) as $field
+    ) {
+        if (
+            ! property_exists( $workflow, $field ) ||
+            null !== $workflow->{$field}
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+/**
+ * CR-01 operational eligibility for Section 3 mutations.
+ *
+ * Call after locking the shipment and checking request revision
+ * in writing handlers. This does not replace per-action actor,
+ * nonce, answer-token, question or authorisation checks.
+ *
+ * Only Final Save may request the already-completed response.
+ */
+function md_calendar_validate_section_3_workflow_eligibility(
+    $shipment,
+    $workflow,
+    $allow_completed = false
+) {
+
+    $eligibility = md_calendar_validate_section_2_save_eligibility(
+        $shipment,
+        $workflow
+    );
+
+    if ( true !== $eligibility ) {
+        return is_wp_error( $eligibility )
+            ? $eligibility
+            : new WP_Error(
+                'invalid_section_3_eligibility',
+                'The Section 3 workflow eligibility could not be established.'
+            );
+    }
+
+    if (
+        null === $workflow ||
+        ! md_calendar_is_section_2_complete( $shipment, $workflow )
+    ) {
+        return new WP_Error(
+            'section_2_not_complete',
+            'Section 2 must be validly completed for the current assignment.'
+        );
+    }
+
+    if ( md_calendar_has_section_3_audit_fields( $workflow ) ) {
+
+        if (
+            true === $allow_completed &&
+            md_calendar_has_section_3_completion_evidence(
+                $shipment,
+                $workflow
+            )
+        ) {
+            return true;
+        }
+
+        return new WP_Error(
+            'section_3_evidence_protected',
+            'Existing Section 3 completion evidence prevents this operation.'
         );
     }
 
     return true;
+}
+
+/**
+ * CR-01 / IMP-02B
+ * Version-aware question evidence validation.
+ *
+ * These helpers interpret saved records, not current permissions.
+ * No helper below writes to the database or sends any notification.
+ * The workflow row determines the rules version; schema_version is
+ * the explicit answer_data format marker for version 2.
+ */
+
+function md_calendar_question_evidence_error( $message ) {
+    return new WP_Error( 'invalid_question_evidence', $message );
+}
+
+
+/**
+ * Validate current shipment, revision and question identity.
+ * A missing question row represents a genuinely unanswered check.
+ */
+function md_calendar_validate_question_evidence_context(
+    $shipment,
+    $workflow,
+    $question_no,
+    $record
+) {
+    if (
+        ! is_int( $question_no ) ||
+        $question_no < 1 ||
+        $question_no > 8 ||
+        ! md_calendar_has_valid_workflow_evidence_context(
+            $shipment, $workflow
+        )
+    ) {
+        return md_calendar_question_evidence_error(
+            'The question evidence context is invalid.'
+        );
+    }
+
+    if ( is_wp_error( $record ) ) {
+        return $record;
+    }
+
+    if ( null === $record ) {
+        return true;
+    }
+
+    if (
+        ! is_object( $record ) ||
+        ! isset(
+            $record->shipment_id,
+            $record->assignment_revision,
+            $record->question_no
+        ) ||
+        ! md_calendar_is_valid_evidence_uint( $record->shipment_id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint(
+            $record->assignment_revision, '18446744073709551615', true
+        ) ||
+        ! in_array( $record->question_no, array( $question_no, (string) $question_no ), true ) ||
+        (string) $record->shipment_id !== (string) $shipment->id ||
+        (string) $record->assignment_revision !== (string) $shipment->assignment_revision
+    ) {
+        return md_calendar_question_evidence_error(
+            'The saved question does not belong to the current assignment.'
+        );
+    }
+
+    return true;
+}
+
+
+/**
+ * Validate a list of unique UUIDs without changing the saved values.
+ * Compare UUID identities case-insensitively when detecting duplicates.
+ */
+function md_calendar_validate_evidence_uuid_list( $values ) {
+    if ( ! is_array( $values ) || array_values( $values ) !== $values ) {
+        return md_calendar_question_evidence_error(
+            'The saved evidence identifier list is invalid.'
+        );
+    }
+
+    $seen = array();
+
+    foreach ( $values as $id ) {
+        if (
+            ! is_string( $id ) ||
+            ! wp_is_uuid( $id, 4 ) ||
+            isset( $seen[ strtolower( $id ) ] )
+        ) {
+            return md_calendar_question_evidence_error(
+                'A saved evidence identifier is invalid or duplicated.'
+            );
+        }
+
+        $seen[ strtolower( $id ) ] = true;
+    }
+
+    return $values;
+}
+
+
+/**
+ * Validate a scope-specific version 2 concession.
+ *
+ * Lifecycle is derived, never supplied by the browser:
+ * pending = both authorisation and withdrawal pairs NULL;
+ * authorised = authorisation pair populated, withdrawal NULL;
+ * withdrawn = withdrawal pair populated, authorisation NULL.
+ *
+ * The original eight concession fields retain their meanings.
+ */
+function md_calendar_validate_scoped_concession_evidence( $concession ) {
+    $validated = md_calendar_validate_saved_concession( $concession );
+
+    if ( is_wp_error( $validated ) ) {
+        return $validated;
+    }
+
+    if (
+        ! isset( $concession['scope'] ) ||
+        ! in_array( $concession['scope'], array( 'stock', 'manufacturing' ), true ) ||
+        ! array_key_exists( 'authorised_by', $concession ) ||
+        ! array_key_exists( 'authorised_at', $concession ) ||
+        array_key_exists( 'lifecycle', $concession ) ||
+        ! md_calendar_is_valid_evidence_uint( $concession['added_by'] ) ||
+        (
+            null !== $concession['deleted_by'] &&
+            ! md_calendar_is_valid_evidence_uint( $concession['deleted_by'] )
+        )
+    ) {
+        return md_calendar_question_evidence_error(
+            'The saved concession scope or audit information is invalid.'
+        );
+    }
+
+    $authorised = (
+        null !== $concession['authorised_by'] ||
+        null !== $concession['authorised_at']
+    );
+    $withdrawn = ( null !== $concession['deleted_by'] );
+
+    if (
+        $authorised &&
+        (
+            $withdrawn ||
+            ! md_calendar_is_valid_evidence_uint( $concession['authorised_by'] ) ||
+            ! md_calendar_is_valid_evidence_timestamp( $concession['authorised_at'] ) ||
+            strcmp( $concession['authorised_at'], $concession['added_at'] ) < 0
+        )
+    ) {
+        return md_calendar_question_evidence_error(
+            'The concession authorisation and withdrawal evidence is inconsistent.'
+        );
+    }
+
+    $validated['lifecycle'] = $authorised
+        ? 'authorised'
+        : ( $withdrawn ? 'withdrawn' : 'pending' );
+
+    return $validated;
+}
+
+
+/**
+ * Structural validation of the current row audit.
+ * Positive and approved completions are checked separately below.
+ */
+function md_calendar_get_v2_question_audit_state( $record ) {
+    $state = array(
+        'answered' => false,
+        'approved' => false,
+        'completed' => false,
+        'approval_required' => false,
+    );
+
+    if ( null === $record ) {
+        return $state;
+    }
+
+    if (
+        ! is_object( $record ) ||
+        ! isset( $record->approval_required, $record->created_at, $record->updated_at ) ||
+        ! in_array( $record->approval_required, array( 0, '0', 1, '1' ), true ) ||
+        ! md_calendar_is_valid_evidence_timestamp( $record->created_at ) ||
+        ! md_calendar_is_valid_evidence_timestamp( $record->updated_at ) ||
+        strcmp( $record->created_at, $record->updated_at ) > 0
+    ) {
+        return md_calendar_question_evidence_error(
+            'The saved question audit structure is invalid.'
+        );
+    }
+
+    $state['approval_required'] = ( 1 === (int) $record->approval_required );
+
+    foreach ( array( 'answered', 'approved', 'completed' ) as $event ) {
+        $by = $event . '_by';
+        $at = $event . '_at';
+
+        if ( ! property_exists( $record, $by ) || ! property_exists( $record, $at ) ) {
+            return md_calendar_question_evidence_error(
+                'A required question audit field is missing.'
+            );
+        }
+
+        if ( null === $record->{$by} && null === $record->{$at} ) {
+            continue;
+        }
+
+        if (
+            ! md_calendar_is_valid_evidence_uint( $record->{$by} ) ||
+            ! md_calendar_is_valid_evidence_timestamp( $record->{$at} ) ||
+            strcmp( $record->{$at}, $record->created_at ) < 0 ||
+            strcmp( $record->{$at}, $record->updated_at ) > 0
+        ) {
+            return md_calendar_question_evidence_error(
+                'The saved question audit user or date is invalid.'
+            );
+        }
+
+        $state[$event] = true;
+    }
+
+    return $state;
+}
+
+
+/**
+ * Archived responses are snapshots, never current authorisations.
+ * Validate the archive envelope without recursively reinterpreting
+ * its obsolete cross-question relationships.
+ */
+function md_calendar_validate_v2_answer_history( $data, $record ) {
+    if ( ! array_key_exists( 'answer_history', $data ) ) {
+        return true;
+    }
+
+    $history = $data['answer_history'];
+    $ids = array();
+
+    if ( ! is_array( $history ) || array_values( $history ) !== $history ) {
+        return md_calendar_question_evidence_error( 'The answer history is invalid.' );
+    }
+
+    foreach ( $history as $entry ) {
+        if (
+            ! is_array( $entry ) ||
+            ! isset(
+                $entry['archive_id'],
+                $entry['archive_reason'],
+                $entry['archived_by'],
+                $entry['archived_at'],
+                $entry['answer_data']
+            ) ||
+            ! is_string( $entry['archive_id'] ) ||
+            ! wp_is_uuid( $entry['archive_id'], 4 ) ||
+            isset( $ids[ strtolower( $entry['archive_id'] ) ] ) ||
+            ! in_array(
+                $entry['archive_reason'],
+                array(
+                    'operator_undo',
+                    'dependency_invalidation',
+                    'materials_checker_undo',
+                    'manufacturing_reassessment'
+                ),
+                true
+            ) ||
+            ! md_calendar_is_valid_evidence_uint( $entry['archived_by'] ) ||
+            ! md_calendar_is_valid_evidence_timestamp( $entry['archived_at'] ) ||
+            strcmp( $entry['archived_at'], $record->created_at ) < 0 ||
+            strcmp( $entry['archived_at'], $record->updated_at ) > 0 ||
+            ! is_array( $entry['answer_data'] ) ||
+            2 !== ( $entry['answer_data']['schema_version'] ?? null ) ||
+            array_key_exists( 'answer_history', $entry['answer_data'] )
+        ) {
+            return md_calendar_question_evidence_error(
+                'A retained question history entry is invalid.'
+            );
+        }
+
+        // Preserve and validate the archived row's audit envelope.
+        $archived = (object) $entry;
+        $archived_audit = md_calendar_get_v2_question_audit_state( $archived );
+
+        if (
+            is_wp_error( $archived_audit ) ||
+            strcmp( $archived->updated_at, $entry['archived_at'] ) > 0 ||
+            ! isset( $entry['answer_data']['answer_token'] ) ||
+            ! is_string( $entry['answer_data']['answer_token'] ) ||
+            ! wp_is_uuid( $entry['answer_data']['answer_token'], 4 )
+        ) {
+            return md_calendar_question_evidence_error(
+                'A retained question audit snapshot is invalid.'
+            );
+        }
+
+        $ids[ strtolower( $entry['archive_id'] ) ] = true;
+    }
+
+    return true;
+}
+
+
+/**
+ * Normalise the established stock notification envelope for validation
+ * only. This neither retries nor sends mail.
+ */
+function md_calendar_validate_v2_stock_notification( $data ) {
+    $mapping = array(
+        'notification_status'       => 'status',
+        'notification_token'        => 'notification_token',
+        'notification_requested_at' => 'requested_at',
+        'notification_sent_at'      => 'sent_at',
+        'notification_failed_at'    => 'failed_at',
+    );
+    $notification = array();
+
+    foreach ( $mapping as $from => $to ) {
+        if ( array_key_exists( $from, $data ) ) {
+            $notification[$to] = $data[$from];
+        }
+    }
+
+    return empty( $notification )
+        ? true
+        : md_calendar_validate_manufacturing_notification(
+            array( 'notification' => $notification )
+        );
+}
+
+
+/**
+ * Deterministically select the most recent qualifying internal
+ * manufacturing approval. For equal timestamps the higher question
+ * number wins. Q1 is never a qualifying manufacturing approval.
+ *
+ * Input has already passed individual reference validation.
+ */
+function md_calendar_select_inherited_manufacturing_approval( $approvals ) {
+    $selected = null;
+
+    foreach ( $approvals as $approval ) {
+        if (
+            null === $selected ||
+            strcmp( $approval['approved_at'], $selected['approved_at'] ) > 0 ||
+            (
+                $approval['approved_at'] === $selected['approved_at'] &&
+                $approval['question_no'] > $selected['question_no']
+            )
+        ) {
+            $selected = $approval;
+        }
+    }
+
+    return $selected;
+}
+
+
+/**
+ * Validate automatic completion attribution (also used by a
+ * system-derived mixed-authorisation completion).
+ *
+ * The original approval identity/date/token are separate from the
+ * actual triggering actor, event, question and effective date.
+ * This function does not read current WordPress roles or privileges.
+ */
+function md_calendar_validate_automatic_completion_evidence( $audit, $record ) {
+    if (
+        ! is_array( $audit ) ||
+        true !== ( $audit['system_generated'] ?? null ) ||
+        ! isset(
+            $audit['triggered_by'],
+            $audit['triggered_at'],
+            $audit['trigger_operation'],
+            $audit['trigger_question_no'],
+            $audit['inherited_question_no'],
+            $audit['qualifying_approvals']
+        ) ||
+        ! md_calendar_is_valid_evidence_uint( $audit['triggered_by'] ) ||
+        ! md_calendar_is_valid_evidence_timestamp( $audit['triggered_at'] ) ||
+        ! in_array(
+            $audit['trigger_operation'],
+            array(
+                'submit_yes', 'record_no', 'submit_answers', 'approve_no',
+                'complete_no', 'delete_concession', 'withdraw_concession',
+                'authorise_stock_concession', 'authorise_manufacturing_concession',
+                'undo', 'confirm_reassessment'
+            ),
+            true
+        ) ||
+        ! is_int( $audit['trigger_question_no'] ) ||
+        $audit['trigger_question_no'] < 1 ||
+        $audit['trigger_question_no'] > 7 ||
+        ! is_int( $audit['inherited_question_no'] ) ||
+        ! is_array( $audit['qualifying_approvals'] ) ||
+        empty( $audit['qualifying_approvals'] ) ||
+        array_values( $audit['qualifying_approvals'] ) !== $audit['qualifying_approvals'] ||
+        $audit['triggered_at'] !== $record->completed_at ||
+        $audit['triggered_at'] !== $record->approved_at
+    ) {
+        return md_calendar_question_evidence_error(
+            'The automatic Question 7 completion event is invalid.'
+        );
+    }
+
+    $seen = array();
+
+    foreach ( $audit['qualifying_approvals'] as $approval ) {
+        if (
+            ! is_array( $approval ) ||
+            ! isset(
+                $approval['question_no'], $approval['approved_by'],
+                $approval['approved_at'], $approval['answer_token']
+            ) ||
+            ! is_int( $approval['question_no'] ) ||
+            $approval['question_no'] < 2 ||
+            $approval['question_no'] > 6 ||
+            isset( $seen[$approval['question_no']] ) ||
+            ! md_calendar_is_valid_evidence_uint( $approval['approved_by'] ) ||
+            ! md_calendar_is_valid_evidence_timestamp( $approval['approved_at'] ) ||
+            strcmp( $approval['approved_at'], $audit['triggered_at'] ) > 0 ||
+            ! is_string( $approval['answer_token'] ) ||
+            ! wp_is_uuid( $approval['answer_token'], 4 )
+        ) {
+            return md_calendar_question_evidence_error(
+                'A qualifying manufacturing approval reference is invalid.'
+            );
+        }
+
+        $seen[$approval['question_no']] = true;
+    }
+
+    $selected = md_calendar_select_inherited_manufacturing_approval(
+        $audit['qualifying_approvals']
+    );
+
+    if (
+        $audit['inherited_question_no'] !== $selected['question_no'] ||
+        (string) $record->approved_by !== (string) $selected['approved_by']
+    ) {
+        return md_calendar_question_evidence_error(
+            'The inherited manufacturing approval attribution is inconsistent.'
+        );
+    }
+
+    return $audit;
+}
+
+
+/**
+ * Structural version 2 question validator.
+ *
+ * All persisted v2 question rows, including an archived/reset row,
+ * require schema_version=2 and an explicit answer token. Completion
+ * methods are explicit; no legacy inference is allowed here.
+ *
+ * Cross-question references are validated separately.
+ */
+function md_calendar_get_v2_question_evidence_state(
+    $shipment,
+    $question_no,
+    $record,
+    $data
+) {
+    $state = array(
+        'workflow_rules_version' => 2,
+        'answer' => '',
+        'answer_token' => '',
+        'answered' => false,
+        'approved' => false,
+        'completed' => false,
+        'approval_required' => false,
+        'approval_method' => '',
+        'completion_method' => '',
+        'concession_ids' => array(),
+        'concessions' => array(),
+        'active_concessions' => array(),
+        'active_concession_count' => 0,
+        'pending_concessions' => array( 'stock' => array(), 'manufacturing' => array() ),
+        'authorised_concessions' => array( 'stock' => array(), 'manufacturing' => array() ),
+        'withdrawn_concessions' => array(),
+        'pending_concession_count' => 0,
+        'authorised_concession_count' => 0,
+        'manufacturing_reassessment_required' => false,
+        'automatic_completion_audit' => null,
+    );
+
+    if ( 5 === $question_no ) {
+        $state['adhesive_type'] = '';
+        $state['adhesive_matches'] = null;
+        $state['adhesive_side_identified'] = null;
+    }
+
+    if ( 8 === $question_no ) {
+        $state['checker_name'] = '';
+        $state['checker_email'] = '';
+        $state['checker_user_id'] = null;
+    }
+
+    if ( null === $record ) {
+        return $state;
+    }
+
+    if (
+        ! is_array( $data ) ||
+        2 !== ( $data['schema_version'] ?? null ) ||
+        ! isset( $data['answer_token'] ) ||
+        ! is_string( $data['answer_token'] ) ||
+        ! wp_is_uuid( $data['answer_token'], 4 ) ||
+        (
+            array_key_exists( 'answer', $data ) &&
+            ! in_array( $data['answer'], array( 'yes', 'no' ), true )
+        )
+    ) {
+        return md_calendar_question_evidence_error(
+            'The version 2 question data or schema marker is invalid.'
+        );
+    }
+
+    $audit = md_calendar_get_v2_question_audit_state( $record );
+
+    if ( is_wp_error( $audit ) ) {
+        return $audit;
+    }
+
+    $history = md_calendar_validate_v2_answer_history( $data, $record );
+
+    if ( is_wp_error( $history ) ) {
+        return $history;
+    }
+
+    $state = array_merge( $state, $audit );
+    $answer = $data['answer'] ?? '';
+    $state['answer'] = $answer;
+    $state['answer_token'] = $data['answer_token'];
+    $has_approval_method = array_key_exists( 'approval_method', $data );
+    $has_completion_method = array_key_exists( 'completion_method', $data );
+    $approval_method = $has_approval_method ? $data['approval_method'] : '';
+    $completion_method = $has_completion_method ? $data['completion_method'] : '';
+
+    if (
+        ( $has_approval_method && ! in_array( $approval_method, array( 'internal', 'customer_concession', 'mixed' ), true ) ) ||
+        ( $has_completion_method && ! in_array(
+            $completion_method,
+            array( 'operator_positive', 'internal_approval', 'customer_concession', 'automatic_internal', 'mixed_authorisation' ),
+            true
+        ) ) ||
+        ( ( '' !== $answer ) !== $state['answered'] )
+    ) {
+        return md_calendar_question_evidence_error( 'Question answer or completion methods are inconsistent.' );
+    }
+
+    if ( $state['answered'] ) {
+        $is_operator = (
+            (string) $record->answered_by === (string) $shipment->assigned_operator_id
+        );
+
+        if (
+            ( 8 === $question_no && ( $is_operator || 'yes' !== $answer ) ) ||
+            ( 8 !== $question_no && ! $is_operator )
+        ) {
+            return md_calendar_question_evidence_error(
+                'The recorded question responder does not match the permitted assignment identity.'
+            );
+        }
+    }
+
+    if ( ! $state['completed'] ) {
+        if (
+            $state['approved'] ||
+            $has_approval_method ||
+            $has_completion_method ||
+            'yes' === $answer ||
+            ( $state['approval_required'] !== ( 'no' === $answer ) )
+        ) {
+            return md_calendar_question_evidence_error( 'The unfinished question contains invalid completion evidence.' );
+        }
+    } elseif ( 'operator_positive' === $completion_method ) {
+        if (
+            'yes' !== $answer ||
+            $state['approval_required'] ||
+            $state['approved'] ||
+            $has_approval_method ||
+            (string) $record->completed_by !== (string) $record->answered_by ||
+            $record->completed_at !== $record->answered_at
+        ) {
+            return md_calendar_question_evidence_error( 'Positive completion evidence is inconsistent.' );
+        }
+    } else {
+        // Approval and effective completion occur together. The
+        // inherited approval identity is not a new grant of authority.
+        $valid_method = (
+            (
+                $question_no <= 6 &&
+                'no' === $answer &&
+                'internal' === $approval_method &&
+                'internal_approval' === $completion_method
+            ) ||
+            (
+                $question_no <= 7 &&
+                'no' === $answer &&
+                'customer_concession' === $approval_method &&
+                'customer_concession' === $completion_method
+            ) ||
+            (
+                7 === $question_no &&
+                in_array( $answer, array( '', 'no' ), true ) &&
+                'internal' === $approval_method &&
+                'automatic_internal' === $completion_method
+            ) ||
+            (
+                7 === $question_no &&
+                'no' === $answer &&
+                'mixed' === $approval_method &&
+                'mixed_authorisation' === $completion_method
+            )
+        );
+
+        if (
+            ! $valid_method ||
+            ! $state['approval_required'] ||
+            ! $state['approved'] ||
+            (string) $record->approved_by === (string) $shipment->assigned_operator_id ||
+            (string) $record->approved_by !== (string) $record->completed_by ||
+            $record->approved_at !== $record->completed_at ||
+            ( $state['answered'] && strcmp( $record->approved_at, $record->answered_at ) < 0 )
+        ) {
+            return md_calendar_question_evidence_error( 'Question approval and completion evidence is inconsistent.' );
+        }
+    }
+
+    $state['approval_method'] = $approval_method;
+    $state['completion_method'] = $completion_method;
+
+    // Question-specific active evidence must not leak into other rows.
+    $restricted = array(
+        'adhesive_type' => 5,
+        'adhesive_matches' => 5,
+        'adhesive_side_identified' => 5,
+        'concessions' => 7,
+        'manufacturing_reassessment_required' => 7,
+        'automatic_completion_audit' => 7,
+        'checker_name' => 8,
+        'checker_email' => 8,
+        'notification' => 7,
+        'notification_status' => 1,
+        'notification_token' => 1,
+        'notification_requested_at' => 1,
+        'notification_sent_at' => 1,
+        'notification_failed_at' => 1,
+    );
+
+    foreach ( $restricted as $field => $owner ) {
+        if ( $question_no !== $owner && array_key_exists( $field, $data ) ) {
+            return md_calendar_question_evidence_error( 'Question-specific data is attached to the wrong question.' );
+        }
+    }
+
+    $needs_links = in_array( $completion_method, array( 'customer_concession', 'mixed_authorisation' ), true );
+
+    if ( $needs_links ) {
+        $ids = md_calendar_validate_evidence_uuid_list( $data['concession_ids'] ?? null );
+
+        if ( is_wp_error( $ids ) || empty( $ids ) ) {
+            return md_calendar_question_evidence_error( 'Authorised question evidence is missing concession links.' );
+        }
+
+        $state['concession_ids'] = $ids;
+    } elseif ( array_key_exists( 'concession_ids', $data ) ) {
+        return md_calendar_question_evidence_error( 'Unexpected active concession links were found.' );
+    }
+
+    if ( 1 === $question_no ) {
+        $notification = md_calendar_validate_v2_stock_notification( $data );
+
+        if ( is_wp_error( $notification ) ) {
+            return $notification;
+        }
+    }
+
+    if ( 5 === $question_no ) {
+        $fields = array( 'adhesive_type', 'adhesive_matches', 'adhesive_side_identified' );
+
+        if ( '' === $answer ) {
+            foreach ( $fields as $field ) {
+                if ( array_key_exists( $field, $data ) ) {
+                    return md_calendar_question_evidence_error( 'An unanswered adhesive check contains active answers.' );
+                }
+            }
+        } else {
+            foreach ( $fields as $field ) {
+                if ( ! array_key_exists( $field, $data ) ) {
+                    return md_calendar_question_evidence_error( 'The adhesive answer is incomplete.' );
+                }
+            }
+
+            $adhesive = md_calendar_validate_adhesive_answers(
+                $data['adhesive_type'], $data['adhesive_matches'], $data['adhesive_side_identified']
+            );
+
+            if ( is_wp_error( $adhesive ) || $adhesive['answer'] !== $answer ) {
+                return md_calendar_question_evidence_error( 'The saved adhesive answer is inconsistent.' );
+            }
+
+            $state = array_merge( $state, $adhesive );
+        }
+    }
+
+    if ( 8 === $question_no ) {
+        if ( '' === $answer ) {
+            if ( array_key_exists( 'checker_name', $data ) || array_key_exists( 'checker_email', $data ) ) {
+                return md_calendar_question_evidence_error( 'An unanswered Materials Check contains a checker identity.' );
+            }
+        } elseif (
+            ! isset( $data['checker_name'], $data['checker_email'] ) ||
+            ! is_string( $data['checker_name'] ) ||
+            '' === trim( $data['checker_name'] ) ||
+            sanitize_text_field( $data['checker_name'] ) !== $data['checker_name'] ||
+            ! is_string( $data['checker_email'] ) ||
+            ! is_email( $data['checker_email'] )
+        ) {
+            return md_calendar_question_evidence_error( 'The recorded Materials Checker identity is invalid.' );
+        } else {
+            $state['checker_name'] = $data['checker_name'];
+            $state['checker_email'] = $data['checker_email'];
+            $state['checker_user_id'] = (string) $record->answered_by;
+        }
+    }
+
+    if ( 7 === $question_no ) {
+        return md_calendar_get_v2_question_7_evidence_state( $state, $data, $record, $shipment );
+    }
+
+    return $state;
+}
+
+
+/**
+ * Q7 local concession and completion-event validation.
+ *
+ * Authorised stock evidence may predate a renewed Q7 response
+ * following manufacturing reassessment; it remains current and
+ * must be linked to Q1. This is not permission to add new concessions
+ * or to withdraw protected authorisations.
+ */
+function md_calendar_get_v2_question_7_evidence_state( $state, $data, $record, $shipment ) {
+    $notification = md_calendar_validate_manufacturing_notification( $data );
+
+    if ( is_wp_error( $notification ) ) {
+        return $notification;
+    }
+
+    if ( array_key_exists( 'manufacturing_reassessment_required', $data ) ) {
+        if ( ! is_bool( $data['manufacturing_reassessment_required'] ) ) {
+            return md_calendar_question_evidence_error( 'The manufacturing reassessment marker is invalid.' );
+        }
+
+        $state['manufacturing_reassessment_required'] = $data['manufacturing_reassessment_required'];
+    }
+
+    if (
+        array_key_exists( 'concessions', $data ) &&
+        ( ! is_array( $data['concessions'] ) || array_values( $data['concessions'] ) !== $data['concessions'] )
+    ) {
+        return md_calendar_question_evidence_error( 'The saved concessions list is invalid.' );
+    }
+
+    if (
+        '' !== $state['answer'] &&
+        ! array_key_exists( 'concessions', $data )
+    ) {
+        return md_calendar_question_evidence_error( 'The Question 7 concession list is missing.' );
+    }
+
+    $seen = array();
+
+    foreach ( $data['concessions'] ?? array() as $concession ) {
+        $validated = md_calendar_validate_scoped_concession_evidence( $concession );
+
+        if ( is_wp_error( $validated ) ) {
+            return $validated;
+        }
+
+        $id = strtolower( $validated['concession_id'] );
+        $scope = $validated['scope'];
+        $lifecycle = $validated['lifecycle'];
+
+        if (
+            isset( $seen[$id] ) ||
+            strcmp( $validated['added_at'], $record->created_at ) < 0 ||
+            strcmp( $validated['added_at'], $record->updated_at ) > 0 ||
+            (
+                null !== $validated['deleted_at'] &&
+                strcmp( $validated['deleted_at'], $record->updated_at ) > 0
+            ) ||
+            (
+                null !== $validated['authorised_at'] &&
+                (
+                    strcmp( $validated['authorised_at'], $record->updated_at ) > 0 ||
+                    (string) $validated['authorised_by'] === (string) $shipment->assigned_operator_id
+                )
+            ) ||
+            (
+                $state['completed'] &&
+                (
+                    strcmp( $validated['added_at'], $record->completed_at ) > 0 ||
+                    (
+                        null !== $validated['deleted_at'] &&
+                        strcmp( $validated['deleted_at'], $record->completed_at ) > 0
+                    )
+                )
+            )
+        ) {
+            return md_calendar_question_evidence_error( 'The concession audit dates or identity are inconsistent.' );
+        }
+
+        $seen[$id] = true;
+        $state['concessions'][] = $validated;
+
+        if ( 'withdrawn' === $lifecycle ) {
+            $state['withdrawn_concessions'][] = $validated;
+            continue;
+        }
+
+        $state['active_concessions'][] = $validated;
+
+        // A pending concession must refer to the current Yes
+        // (underlying no) response, not an archived response.
+        if ( 'pending' === $lifecycle ) {
+            if (
+                'no' !== $state['answer'] ||
+                $state['completed'] ||
+                $state['manufacturing_reassessment_required'] ||
+                strcmp( $validated['added_at'], $record->answered_at ) < 0
+            ) {
+                return md_calendar_question_evidence_error( 'An outstanding concession has no current applicable response.' );
+            }
+
+            $state['pending_concessions'][$scope][] = $validated;
+            $state['pending_concession_count']++;
+        } else {
+            if (
+                'stock' !== $scope &&
+                (
+                    'no' !== $state['answer'] ||
+                    strcmp( $validated['added_at'], $record->answered_at ) < 0
+                )
+            ) {
+                return md_calendar_question_evidence_error( 'Manufacturing concession evidence has no current applicable response.' );
+            }
+
+            if (
+                $state['completed'] &&
+                strcmp( $validated['authorised_at'], $record->completed_at ) > 0
+            ) {
+                return md_calendar_question_evidence_error( 'A concession was authorised after Question 7 completion.' );
+            }
+
+            $state['authorised_concessions'][$scope][] = $validated;
+            $state['authorised_concession_count']++;
+        }
+    }
+
+    $state['active_concession_count'] = count( $state['active_concessions'] );
+
+    if (
+        ( 'yes' === $state['answer'] && 0 !== $state['active_concession_count'] ) ||
+        (
+            '' === $state['answer'] &&
+            0 !== $state['active_concession_count'] &&
+            ! $state['manufacturing_reassessment_required']
+        ) ||
+        (
+            $state['manufacturing_reassessment_required'] &&
+            (
+                $state['completed'] ||
+                '' !== $state['answer'] ||
+                0 !== $state['pending_concession_count'] ||
+                ! empty( $state['authorised_concessions']['manufacturing'] )
+            )
+        ) ||
+        (
+            'automatic_internal' === $state['completion_method'] &&
+            0 !== $state['active_concession_count']
+        ) ||
+        (
+            in_array( $state['completion_method'], array( 'customer_concession', 'mixed_authorisation' ), true ) &&
+            0 === $state['authorised_concession_count']
+        )
+    ) {
+        return md_calendar_question_evidence_error( 'The Question 7 response and active concession evidence conflict.' );
+    }
+
+    $automatic = in_array( $state['completion_method'], array( 'automatic_internal', 'mixed_authorisation' ), true );
+
+    if ( $automatic ) {
+        $event = md_calendar_validate_automatic_completion_evidence(
+            $data['automatic_completion_audit'] ?? null,
+            $record
+        );
+
+        if ( is_wp_error( $event ) ) {
+            return $event;
+        }
+
+        $state['automatic_completion_audit'] = $event;
+    } elseif ( array_key_exists( 'automatic_completion_audit', $data ) ) {
+        return md_calendar_question_evidence_error( 'Unexpected automatic completion evidence was found.' );
+    }
+
+    return $state;
+}
+
+
+/**
+ * Public version-aware read/proposed-record validator.
+ *
+ * The workflow is authoritative. Version 1 retains the original
+ * interpretation, including inference of its legacy methods.
+ * Version 2 never falls back to those methods.
+ */
+function md_calendar_get_versioned_question_evidence_state(
+    $shipment,
+    $workflow,
+    $question_no,
+    $record
+) {
+    $context = md_calendar_validate_question_evidence_context(
+        $shipment, $workflow, $question_no, $record
+    );
+
+    if ( is_wp_error( $context ) ) {
+        return $context;
+    }
+
+    $version = md_calendar_get_workflow_rules_version( $workflow );
+    $data = md_calendar_get_pre_production_answer_data( $record );
+
+    if ( is_wp_error( $version ) ) {
+        return $version;
+    }
+
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+
+    if ( 2 === $version ) {
+        return md_calendar_get_v2_question_evidence_state(
+            $shipment, $question_no, $record, $data
+        );
+    }
+
+    if (
+        array_key_exists( 'schema_version', $data ) &&
+        1 !== $data['schema_version']
+    ) {
+        return md_calendar_question_evidence_error( 'The earlier question data does not match its workflow version.' );
+    }
+
+    // A version 1 row must not silently acquire v2 authorisation
+    // metadata or be reinterpreted using the new concession rules.
+    foreach ( array( 'concession_ids', 'automatic_completion_audit', 'manufacturing_reassessment_required' ) as $field ) {
+        if ( array_key_exists( $field, $data ) ) {
+            return md_calendar_question_evidence_error( 'Version 2 evidence is not permitted in a version 1 question.' );
+        }
+    }
+
+    if ( 7 === $question_no && isset( $data['concessions'] ) && is_array( $data['concessions'] ) ) {
+        foreach ( $data['concessions'] as $concession ) {
+            if (
+                is_array( $concession ) &&
+                (
+                    array_key_exists( 'scope', $concession ) ||
+                    array_key_exists( 'authorised_by', $concession ) ||
+                    array_key_exists( 'authorised_at', $concession )
+                )
+            ) {
+                return md_calendar_question_evidence_error( 'Version 2 concessions cannot be interpreted as legacy evidence.' );
+            }
+        }
+    }
+
+    switch ( $question_no ) {
+        case 5:
+            $state = md_calendar_get_adhesive_check_state( $record );
+            break;
+        case 7:
+            $state = md_calendar_get_manufacturing_check_state( $record );
+            break;
+        case 8:
+            $state = md_calendar_get_materials_check_state( $record );
+            break;
+        default:
+            $state = md_calendar_get_standard_check_state( $record );
+    }
+
+    if ( is_wp_error( $state ) ) {
+        return $state;
+    }
+
+    $state['workflow_rules_version'] = 1;
+
+    return $state;
+}
+
+
+/**
+ * Compare all qualifying approval references to the actual current
+ * Q2-6 records. The audit must contain exactly the qualifying approvals.
+ */
+function md_calendar_validate_automatic_completion_references( $audit, $approvals ) {
+    $expected = array();
+    $actual = array();
+
+    foreach ( $approvals as $reference ) {
+        $expected[$reference['question_no']] = $reference;
+    }
+
+    foreach ( $audit['qualifying_approvals'] as $reference ) {
+        $actual[$reference['question_no']] = array(
+            'question_no' => $reference['question_no'],
+            'approved_by' => (string) $reference['approved_by'],
+            'approved_at' => $reference['approved_at'],
+            'answer_token' => $reference['answer_token'],
+        );
+    }
+
+    ksort( $expected );
+    ksort( $actual );
+
+    return $expected === $actual
+        ? true
+        : md_calendar_question_evidence_error(
+            'Automatic completion references do not match the current manufacturing approvals.'
+        );
+}
+
+
+/**
+ * Validate precise scope-aware relationships between all eight
+ * individually validated version 2 question states.
+ *
+ * This does not automatically complete any question. Valid unfinished
+ * evidence is returned as such, allowing the mutation evaluator to
+ * perform its next action inside the shipment transaction.
+ */
+function md_calendar_validate_v2_cross_question_evidence(
+    $shipment,
+    $workflow,
+    $records,
+    $states
+) {
+    $q7 = $states[7];
+    $authorised = array();
+    $referenced = array();
+    $linked_to_q7 = array();
+    $approval_references = array();
+    $manufacturing_negative = false;
+    $manufacturing_pending = false;
+    $manufacturing_all_answered = true;
+    $assessment_complete = true;
+    $latest_assessment_completion = null;
+    $latest_manufacturing_answer = null;
+
+    foreach ( array( 'stock', 'manufacturing' ) as $scope ) {
+        foreach ( $q7['authorised_concessions'][$scope] as $concession ) {
+            $authorised[strtolower( $concession['concession_id'] )] = $concession;
+        }
+    }
+
+    for ( $q = 1; $q <= 6; $q++ ) {
+        $state = $states[$q];
+        $record = $records[$q];
+        $scope = ( 1 === $q ) ? 'stock' : 'manufacturing';
+
+        if ( ! $state['completed'] ) {
+            $assessment_complete = false;
+        } else {
+            if (
+                null === $latest_assessment_completion ||
+                strcmp( $record->completed_at, $latest_assessment_completion ) > 0
+            ) {
+                $latest_assessment_completion = $record->completed_at;
+            }
+        }
+
+        if ( $q >= 2 ) {
+            if ( ! $state['answered'] ) {
+                $manufacturing_all_answered = false;
+            } elseif (
+                null === $latest_manufacturing_answer ||
+                strcmp( $record->answered_at, $latest_manufacturing_answer ) > 0
+            ) {
+                $latest_manufacturing_answer = $record->answered_at;
+            }
+
+            if ( 'no' === $state['answer'] ) {
+                $manufacturing_negative = true;
+
+                if ( ! $state['completed'] ) {
+                    $manufacturing_pending = true;
+                }
+            }
+
+            if ( 'internal_approval' === $state['completion_method'] ) {
+                $approval_references[] = array(
+                    'question_no' => $q,
+                    'approved_by' => (string) $record->approved_by,
+                    'approved_at' => $record->approved_at,
+                    'answer_token' => $state['answer_token'],
+                );
+            }
+        }
+
+        if ( 'customer_concession' !== $state['completion_method'] ) {
+            continue;
+        }
+
+        foreach ( $state['concession_ids'] as $id ) {
+            $id = strtolower( $id );
+
+            if (
+                ! isset( $authorised[$id] ) ||
+                $scope !== $authorised[$id]['scope'] ||
+                (string) $record->approved_by !== (string) $authorised[$id]['authorised_by'] ||
+                $record->approved_at !== $authorised[$id]['authorised_at'] ||
+                strcmp( $authorised[$id]['added_at'], $record->answered_at ) < 0
+            ) {
+                return md_calendar_question_evidence_error(
+                    'An assessment approval does not match its scoped concession authorisation.'
+                );
+            }
+
+            $referenced[$id] = true;
+        }
+    }
+
+    // No authorised concession can remain orphaned. A single
+    // manufacturing authorisation may resolve multiple Q2-6 negatives.
+    if ( count( $referenced ) !== count( $authorised ) ) {
+        return md_calendar_question_evidence_error( 'Authorised concession evidence is not linked to its assessment.' );
+    }
+
+    $stock_complete = $states[1]['completed'];
+    $stock_no_pending = ( 'no' === $states[1]['answer'] && ! $stock_complete );
+    $stock_authorised = ! empty( $q7['authorised_concessions']['stock'] );
+    $manufacturing_authorised = ! empty( $q7['authorised_concessions']['manufacturing'] );
+    $manufacturing_internal = ! empty( $approval_references );
+
+    if (
+        ( ! empty( $q7['pending_concessions']['stock'] ) && ! $stock_no_pending ) ||
+        (
+            ! empty( $q7['pending_concessions']['manufacturing'] ) &&
+            ( ! $stock_complete || ! $manufacturing_pending )
+        ) ||
+        ( $manufacturing_authorised && ! $stock_complete ) ||
+        (
+            0 !== $q7['active_concession_count'] &&
+            ! $manufacturing_all_answered &&
+            ! $q7['manufacturing_reassessment_required']
+        )
+    ) {
+        return md_calendar_question_evidence_error( 'Concession scope prerequisites are inconsistent.' );
+    }
+
+    // A legitimate manufacturing reassessment may retain only
+    // already-authorised stock evidence while Q2-6 are being reanswered.
+    // Q1 is unaffected, and its authorisation is still linked above.
+    foreach ( $q7['pending_concessions']['stock'] as $concession ) {
+        if ( strcmp( $concession['added_at'], $records[1]->answered_at ) < 0 ) {
+            return md_calendar_question_evidence_error( 'Stock concession creation predates the stock response.' );
+        }
+    }
+
+    // Manufacturing authorisation must occur after valid stock
+    // completion, not just have stock complete at the time of reading.
+    foreach ( $q7['authorised_concessions']['manufacturing'] as $concession ) {
+        if ( strcmp( $concession['authorised_at'], $records[1]->completed_at ) < 0 ) {
+            return md_calendar_question_evidence_error( 'Manufacturing authorisation predates stock completion.' );
+        }
+    }
+    foreach ( $q7['pending_concessions']['manufacturing'] as $concession ) {
+        if ( strcmp( $concession['added_at'], $records[1]->completed_at ) < 0 ) {
+            return md_calendar_question_evidence_error( 'Manufacturing concession creation predates stock completion.' );
+        }
+    }
+    foreach ( $q7['authorised_concessions']['manufacturing'] as $concession ) {
+        if ( strcmp( $concession['added_at'], $records[1]->completed_at ) < 0 ) {
+            return md_calendar_question_evidence_error( 'Manufacturing concession creation predates stock completion.' );
+        }
+    }
+
+    if ( $q7['completed'] ) {
+        $method = $q7['completion_method'];
+
+        if ( 'operator_positive' === $method ) {
+            // Displayed No can complete Q7 while Q1 is unanswered
+            // or unresolved. It cannot conceal manufacturing negatives.
+            if ( ! $manufacturing_all_answered || $manufacturing_negative ) {
+                return md_calendar_question_evidence_error( 'The recorded No-concession confirmation conflicts with manufacturing answers.' );
+            }
+        } else {
+            if (
+                ! $assessment_complete ||
+                0 !== $q7['pending_concession_count'] ||
+                $q7['manufacturing_reassessment_required'] ||
+                strcmp( $records[7]->completed_at, $latest_assessment_completion ) < 0
+            ) {
+                return md_calendar_question_evidence_error( 'Question 7 authorisation completion prerequisites are not satisfied.' );
+            }
+
+            // Route classification comes from the actual evidence:
+            // manufacturing concession takes precedence; Q1 alone
+            // never qualifies as automatic internal completion.
+            $expected_method = $manufacturing_authorised
+                ? 'customer_concession'
+                : (
+                    $stock_authorised
+                        ? ( $manufacturing_internal ? 'mixed_authorisation' : 'customer_concession' )
+                        : ( $manufacturing_internal ? 'automatic_internal' : '' )
+                );
+
+            if ( $method !== $expected_method ) {
+                return md_calendar_question_evidence_error( 'Question 7 completion method conflicts with the recorded authorisations.' );
+            }
+
+            foreach ( $q7['concession_ids'] as $id ) {
+                $id = strtolower( $id );
+
+                if ( ! isset( $authorised[$id] ) ) {
+                    return md_calendar_question_evidence_error( 'Question 7 references a missing or unauthorised concession.' );
+                }
+
+                $linked_to_q7[$id] = true;
+            }
+
+            if ( count( $linked_to_q7 ) !== count( $authorised ) ) {
+                return md_calendar_question_evidence_error( 'Question 7 does not reference every applicable authorised concession.' );
+            }
+
+            if ( in_array( $method, array( 'automatic_internal', 'mixed_authorisation' ), true ) ) {
+                $result = md_calendar_validate_automatic_completion_references(
+                    $q7['automatic_completion_audit'],
+                    $approval_references
+                );
+
+                if ( is_wp_error( $result ) ) {
+                    return $result;
+                }
+            } else {
+                // A concession-derived Q7 completion must inherit an
+                // actual recorded concession authoriser, not a new
+                // unsubstantiated identity. Q7's effective time is
+                // checked against every prerequisite above.
+                $matched = false;
+                foreach ( $authorised as $concession ) {
+                    if ( (string) $records[7]->approved_by === (string) $concession['authorised_by'] ) {
+                        $matched = true;
+                    }
+                }
+                if ( ! $matched ) {
+                    return md_calendar_question_evidence_error( 'Question 7 has no matching concession authoriser.' );
+                }
+            }
+        }
+    }
+
+    // Current Q7 response, including No, requires a current Q2-6
+    // assessment. A retained unanswered reassessment is permitted.
+    if (
+        $q7['answered'] &&
+        (
+            ! $manufacturing_all_answered ||
+            strcmp( $records[7]->answered_at, $latest_manufacturing_answer ) < 0
+        )
+    ) {
+        return md_calendar_question_evidence_error( 'Question 7 has an answer before the current Questions 2-6 assessment is answered.' );
+    }
+
+    $all_complete = ( $assessment_complete && $q7['completed'] && $states[8]['completed'] );
+
+    if ( $states[8]['completed'] ) {
+        if (
+            ! $assessment_complete ||
+            ! $q7['completed'] ||
+            $q7['manufacturing_reassessment_required']
+        ) {
+            return md_calendar_question_evidence_error( 'Materials Checker evidence does not have completed Questions 1-7.' );
+        }
+
+        for ( $q = 1; $q <= 7; $q++ ) {
+            if ( strcmp( $records[8]->completed_at, $records[$q]->completed_at ) < 0 ) {
+                return md_calendar_question_evidence_error( 'Materials Checker completion predates a prerequisite.' );
+            }
+        }
+    }
+
+    // Current responses and approvals cannot predate the valid
+    // Section 2 snapshot of this same assignment.
+    if ( md_calendar_has_section_2_completion_evidence( $shipment, $workflow ) ) {
+        foreach ( $records as $record ) {
+            if ( null !== $record && strcmp( $record->created_at, $workflow->section_2_completed_at ) < 0 ) {
+                return md_calendar_question_evidence_error( 'Current question evidence predates Section 2 completion.' );
+            }
+        }
+    } else {
+        foreach ( $records as $record ) {
+            if ( null !== $record ) {
+                return md_calendar_question_evidence_error( 'Current question evidence has no valid Section 2 completion.' );
+            }
+        }
+    }
+
+    return array(
+        'workflow_rules_version' => 2,
+        'states' => $states,
+        'all_complete' => $all_complete,
+        'assessment_complete' => $assessment_complete,
+        'stock_complete' => $stock_complete,
+        'stock_no_pending' => $stock_no_pending,
+        'manufacturing_all_answered' => $manufacturing_all_answered,
+        'manufacturing_negative' => $manufacturing_negative,
+        'manufacturing_pending' => $manufacturing_pending,
+        'has_manufacturing_internal_approval' => $manufacturing_internal,
+        'has_stock_concession_authorisation' => $stock_authorised,
+        'has_manufacturing_concession_authorisation' => $manufacturing_authorised,
+        'qualifying_approvals' => $approval_references,
+        'pending_concession_count' => $q7['pending_concession_count'],
+        'authorised_concession_count' => $q7['authorised_concession_count'],
+        'manufacturing_reassessment_required' => $q7['manufacturing_reassessment_required'],
+    );
+}
+
+
+/**
+ * Validate eight supplied records together (no database reads).
+ * Useful for validating a proposed set of changes before persisting
+ * it and for controlled synthetic evidence tests.
+ */
+function md_calendar_validate_versioned_question_evidence_set(
+    $shipment,
+    $workflow,
+    $records
+) {
+    $version = md_calendar_get_workflow_rules_version( $workflow );
+
+    if ( is_wp_error( $version ) ) {
+        return $version;
+    }
+
+    if ( ! is_array( $records ) || array_keys( $records ) !== range( 1, 8 ) ) {
+        return md_calendar_question_evidence_error( 'The question evidence set must contain Questions 1-8.' );
+    }
+
+    $states = array();
+
+    foreach ( $records as $q => $record ) {
+        $state = md_calendar_get_versioned_question_evidence_state(
+            $shipment, $workflow, $q, $record
+        );
+
+        if ( is_wp_error( $state ) ) {
+            return $state;
+        }
+
+        $states[$q] = $state;
+    }
+
+    if ( 2 === $version ) {
+        return md_calendar_validate_v2_cross_question_evidence(
+            $shipment, $workflow, $records, $states
+        );
+    }
+
+    // Retain the legacy read interpretation. This is not a grant of
+    // permission or a replacement for the legacy Final Save validator.
+    return array(
+        'workflow_rules_version' => 1,
+        'states' => $states,
+        'all_question_completion_flags_present' =>
+            count( array_filter( array_column( $states, 'completed' ) ) ) === 8,
+    );
+}
+
+
+/**
+ * Retrieve a coherent set of current records. Writing callers must
+ * already hold the shipment lock; this helper makes no changes.
+ */
+function md_calendar_get_versioned_pre_production_evidence(
+    $shipment,
+    $workflow
+) {
+    if ( ! md_calendar_has_valid_workflow_evidence_context( $shipment, $workflow ) ) {
+        return md_calendar_question_evidence_error( 'The saved workflow context is invalid.' );
+    }
+
+    $records = md_calendar_get_current_question_records( $shipment );
+
+    if ( is_wp_error( $records ) ) {
+        return $records;
+    }
+
+    return md_calendar_validate_versioned_question_evidence_set(
+        $shipment, $workflow, $records
+    );
+}
+
+/**
+ * CR-01 / IMP-03
+ *
+ * Read-only, server-authoritative dependencies and permissions.
+ * A complete question set is read together; no current actor's roles
+ * are used to reinterpret previously saved authorisation evidence.
+ * Write handlers must still lock the shipment, validate the request,
+ * calculate fresh permissions, and verify the proposed evidence.
+ */
+
+/**
+ * Fetch all current-revision rows in one database statement.
+ * Missing rows remain NULL; unexpected rows never become permissions.
+ */
+function md_calendar_get_current_question_records( $shipment ) {
+    global $wpdb;
+
+    if (
+        ! is_object( $shipment ) ||
+        is_wp_error( $shipment ) ||
+        ! isset( $shipment->id, $shipment->assignment_revision ) ||
+        ! md_calendar_is_valid_evidence_uint( $shipment->id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint(
+            $shipment->assignment_revision,
+            '18446744073709551615',
+            true
+        )
+    ) {
+        return new WP_Error(
+            'invalid_assessment_shipment',
+            'The assessment shipment is invalid.'
+        );
+    }
+
+    $table = $wpdb->prefix . 'md_calendar_pre_production_checks';
+    $rows = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT * FROM {$table}
+             WHERE shipment_id = %d AND assignment_revision = %s
+             ORDER BY question_no",
+            (int) $shipment->id,
+            (string) $shipment->assignment_revision
+        )
+    );
+
+    if ( ! empty( $wpdb->last_error ) || ! is_array( $rows ) ) {
+        return new WP_Error( 'question_retrieval_failed', 'Unable to retrieve question evidence.' );
+    }
+
+    $records = array_fill( 1, 8, null );
+
+    foreach ( $rows as $row ) {
+        if (
+            ! is_object( $row ) ||
+            ! isset( $row->shipment_id, $row->assignment_revision, $row->question_no ) ||
+            (string) $row->shipment_id !== (string) $shipment->id ||
+            (string) $row->assignment_revision !== (string) $shipment->assignment_revision ||
+            ! in_array(
+                $row->question_no,
+                array( 1, 2, 3, 4, 5, 6, 7, 8, '1', '2', '3', '4', '5', '6', '7', '8' ),
+                true
+            ) ||
+            null !== $records[(int) $row->question_no]
+        ) {
+            return md_calendar_question_evidence_error(
+                'An unexpected current-revision question record was found.'
+            );
+        }
+
+        $records[(int) $row->question_no] = $row;
+    }
+
+    return $records;
+}
+
+
+/**
+ * Shared assessment shape. Preserve existing fields for callers while
+ * separating Q1 from the Questions 2-6 manufacturing assessment.
+ */
+function md_calendar_build_v2_assessment( $states ) {
+    $assessment = array(
+        'all_answered' => false,
+        'all_complete' => false,
+        'unanswered_questions' => array(),
+        'incomplete_questions' => array(),
+        'negative_questions' => array(),
+        'pending_approval_questions' => array(),
+        'internal_approval_questions' => array(),
+        'concession_approval_questions' => array(),
+        'manufacturing_internal_approval_questions' => array(),
+        'manufacturing_concession_approval_questions' => array(),
+        'manufacturing_pending_approval_questions' => array(),
+        'manufacturing_unanswered_questions' => array(),
+        'manufacturing_incomplete_questions' => array(),
+        'stock_answer' => $states[1]['answer'],
+        'stock_answered' => $states[1]['answered'],
+        'stock_complete' => $states[1]['completed'],
+        'stock_no_pending' => (
+            'no' === $states[1]['answer'] && ! $states[1]['completed']
+        ),
+        'stock_internal_approval' => ( 'internal_approval' === $states[1]['completion_method'] ),
+        'stock_concession_approval' => ( 'customer_concession' === $states[1]['completion_method'] ),
+    );
+
+    for ( $q = 1; $q <= 6; $q++ ) {
+        $state = $states[$q];
+
+        if ( ! $state['answered'] ) {
+            $assessment['unanswered_questions'][] = $q;
+
+            if ( $q >= 2 ) {
+                $assessment['manufacturing_unanswered_questions'][] = $q;
+            }
+        }
+
+        if ( ! $state['completed'] ) {
+            $assessment['incomplete_questions'][] = $q;
+
+            if ( $q >= 2 ) {
+                $assessment['manufacturing_incomplete_questions'][] = $q;
+            }
+        }
+
+        if ( 'no' === $state['answer'] ) {
+            if ( $q >= 2 ) {
+                $assessment['negative_questions'][] = $q;
+            }
+
+            if ( ! $state['completed'] ) {
+                $assessment['pending_approval_questions'][] = $q;
+
+                if ( $q >= 2 ) {
+                    $assessment['manufacturing_pending_approval_questions'][] = $q;
+                }
+            }
+        }
+
+        if ( 'internal_approval' === $state['completion_method'] ) {
+            $assessment['internal_approval_questions'][] = $q;
+
+            if ( $q >= 2 ) {
+                $assessment['manufacturing_internal_approval_questions'][] = $q;
+            }
+        }
+
+        if ( 'customer_concession' === $state['completion_method'] ) {
+            $assessment['concession_approval_questions'][] = $q;
+
+            if ( $q >= 2 ) {
+                $assessment['manufacturing_concession_approval_questions'][] = $q;
+            }
+        }
+    }
+
+    $assessment['all_answered'] = empty( $assessment['unanswered_questions'] );
+    $assessment['all_complete'] = empty( $assessment['incomplete_questions'] );
+    $assessment['manufacturing_all_answered'] = empty( $assessment['manufacturing_unanswered_questions'] );
+    $assessment['manufacturing_all_complete'] = empty( $assessment['manufacturing_incomplete_questions'] );
+    $assessment['has_internal_approval'] = ! empty( $assessment['internal_approval_questions'] );
+    $assessment['has_concession_approval'] = ! empty( $assessment['concession_approval_questions'] );
+    $assessment['has_manufacturing_internal_approval'] = ! empty( $assessment['manufacturing_internal_approval_questions'] );
+    $assessment['has_manufacturing_concession_approval'] = ! empty( $assessment['manufacturing_concession_approval_questions'] );
+
+    return $assessment;
+}
+
+
+/**
+ * Q7 choice eligibility. Existing internal yes/no values are retained.
+ *
+ * UI "No, a concession is not needed" => underlying yes.
+ * UI "Yes, a concession is needed" => underlying no.
+ *
+ * Q1 does not delay the first question 7 decision, except that a
+ * previously authorised stock concession must remain acknowledged
+ * when the manufacturing response is renewed.
+ */
+function md_calendar_build_v2_manufacturing_dependencies( $assessment, $q7 ) {
+    $all_manufacturing_answered = $assessment['manufacturing_all_answered'];
+    $has_manufacturing_negative = ! empty( $assessment['negative_questions'] );
+    $retained_stock = ! empty( $q7['authorised_concessions']['stock'] );
+
+    $yes_allowed = (
+        $all_manufacturing_answered &&
+        ! $has_manufacturing_negative &&
+        ! $retained_stock
+    );
+
+    $no_allowed = (
+        $all_manufacturing_answered &&
+        (
+            $has_manufacturing_negative ||
+            $assessment['stock_no_pending'] ||
+            $retained_stock
+        )
+    );
+
+    return array_merge(
+        $assessment,
+        array(
+            'yes_allowed' => $yes_allowed,
+            'no_allowed' => $no_allowed,
+            'displayed_no_allowed' => $yes_allowed,
+            'displayed_yes_allowed' => $no_allowed,
+            'retained_stock_authorisation' => $retained_stock,
+            'stock_concession_available' => (
+                $all_manufacturing_answered &&
+                'no' === $q7['answer'] &&
+                $assessment['stock_no_pending'] &&
+                ! $q7['manufacturing_reassessment_required'] &&
+                ! $q7['completed']
+            ),
+            'manufacturing_concession_available' => (
+                $all_manufacturing_answered &&
+                'no' === $q7['answer'] &&
+                $assessment['stock_complete'] &&
+                ! empty( $assessment['manufacturing_pending_approval_questions'] ) &&
+                ! $q7['manufacturing_reassessment_required'] &&
+                ! $q7['completed']
+            ),
+            'manufacturing_reassessment_required' => $q7['manufacturing_reassessment_required'],
+            'pending_stock_concession_count' => count( $q7['pending_concessions']['stock'] ),
+            'pending_manufacturing_concession_count' => count( $q7['pending_concessions']['manufacturing'] ),
+            'authorised_stock_concession_count' => count( $q7['authorised_concessions']['stock'] ),
+            'authorised_manufacturing_concession_count' => count( $q7['authorised_concessions']['manufacturing'] ),
+        )
+    );
+}
+
+
+/**
+ * Scope-aware locks. Q1 stock approval protects Q1, not Q2-6.
+ * Preserve the earlier manufacturing assessment lock after the first
+ * manufacturing internal approval. Other outstanding manufacturing
+ * internal approvals may still be granted.
+ */
+function md_calendar_build_v2_pre_production_lock_state( $states, $assessment, $section_3_complete ) {
+    $q7 = $states[7];
+    $stock_authorised = $assessment['stock_internal_approval'] || $assessment['stock_concession_approval'];
+    $manufacturing_authorised = $assessment['has_manufacturing_concession_approval'];
+    $manufacturing_internal = $assessment['has_manufacturing_internal_approval'];
+    $pending_stock = ! empty( $q7['pending_concessions']['stock'] );
+    $pending_manufacturing = ! empty( $q7['pending_concessions']['manufacturing'] );
+
+    $automatic_internal = (
+        $q7['completed'] && 'automatic_internal' === $q7['completion_method']
+    );
+    $mixed = (
+        $q7['completed'] && 'mixed_authorisation' === $q7['completion_method']
+    );
+    $concession_submitted = (
+        $q7['completed'] && 'customer_concession' === $q7['completion_method']
+    );
+    $stock_only_q7 = (
+        $concession_submitted &&
+        $assessment['stock_concession_approval'] &&
+        ! $manufacturing_authorised &&
+        ! $manufacturing_internal
+    );
+
+    // Stock-only customer-concession completion remains protected
+    // itself, while still permitting an eligible manufacturing Undo
+    // to reopen the dependent Q7 confirmation with stock evidence retained.
+    $irreversible_manufacturing_completion = (
+        $automatic_internal ||
+        $mixed ||
+        ( $concession_submitted && ! $stock_only_q7 )
+    );
+
+    $stock_locked = (
+        $section_3_complete ||
+        $stock_authorised ||
+        $irreversible_manufacturing_completion
+    );
+
+    $manufacturing_assessment_locked = (
+        $section_3_complete ||
+        $manufacturing_internal ||
+        $manufacturing_authorised ||
+        $irreversible_manufacturing_completion
+    );
+
+    $manufacturing_approval_locked = (
+        $section_3_complete ||
+        $manufacturing_authorised ||
+        $irreversible_manufacturing_completion
+    );
+
+    $q7_locked = (
+        $section_3_complete ||
+        $q7['approved'] ||
+        $irreversible_manufacturing_completion
+    );
+
+    // A pending concession must not be silently abandoned by moving
+    // the shipment to another assignment revision. Withdrawal releases
+    // this temporary lock if no formal authorisation has occurred.
+    $assignments_locked = (
+        $section_3_complete ||
+        $stock_authorised ||
+        $manufacturing_internal ||
+        $manufacturing_authorised ||
+        $q7['approved'] ||
+        $pending_stock ||
+        $pending_manufacturing
+    );
+
+    return array(
+        'has_internal_approval' => $assessment['has_internal_approval'],
+        'has_manufacturing_internal_approval' => $manufacturing_internal,
+        'stock_authorised' => $stock_authorised,
+        'manufacturing_concession_authorised' => $manufacturing_authorised,
+        'concession_submitted' => $concession_submitted,
+        'automatic_internal_completed' => $automatic_internal,
+        'mixed_authorisation_completed' => $mixed,
+        'stock_only_q7_completed' => $stock_only_q7,
+        'irreversible_manufacturing_completion' => $irreversible_manufacturing_completion,
+        'section_3_complete' => $section_3_complete,
+        'stock_locked' => $stock_locked,
+        'stock_approval_locked' => ( $stock_locked || $pending_stock ),
+        'manufacturing_assessment_locked' => $manufacturing_assessment_locked,
+        'manufacturing_approval_locked' => ( $manufacturing_approval_locked || $pending_manufacturing ),
+        'stock_undo_locked' => ( $stock_locked || $pending_stock || $pending_manufacturing ),
+        'manufacturing_undo_locked' => ( $manufacturing_assessment_locked || $pending_stock || $pending_manufacturing ),
+        'question_7_undo_locked' => (
+            $q7_locked ||
+            $pending_stock ||
+            $pending_manufacturing ||
+            ! empty( $q7['authorised_concessions']['stock'] ) ||
+            ! empty( $q7['authorised_concessions']['manufacturing'] )
+        ),
+        'pending_stock_concession' => $pending_stock,
+        'pending_manufacturing_concession' => $pending_manufacturing,
+        // Existing interface field names are retained. For v2 the
+        // assessment lock is manufacturing-specific, not a Q1 lock.
+        'assessment_locked' => $manufacturing_assessment_locked,
+        'manufacturing_locked' => $q7_locked,
+        'concessions_locked' => ( $section_3_complete || $q7['completed'] ),
+        'operator_assignment_locked' => $assignments_locked,
+        'machine_assignment_locked' => $assignments_locked,
+    );
+}
+
+
+/**
+ * Build runtime state from a supplied authoritative workflow.
+ *
+ * Before Section 2, or after an assignment revision invalidates it,
+ * an entirely empty current question set is normal. No workflow is
+ * created here. The assignment screen may use a partially assigned
+ * shipment object; an empty check set must not block its initial
+ * Operator/Machine assignment.
+ *
+ * Older workflows are deliberately protected and have no v2 action
+ * permissions. Their historical interpretation remains separate.
+ */
+function md_calendar_get_v2_pre_production_runtime( $shipment, $workflow ) {
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    if (
+        ! is_object( $shipment ) ||
+        is_wp_error( $shipment ) ||
+        ! isset( $shipment->id, $shipment->assignment_revision ) ||
+        ! md_calendar_is_valid_evidence_uint( $shipment->id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint(
+            $shipment->assignment_revision,
+            '18446744073709551615',
+            true
+        )
+    ) {
+        return md_calendar_question_evidence_error( 'The shipment runtime context is invalid.' );
+    }
+
+    if ( null !== $workflow ) {
+        if (
+            ! is_object( $workflow ) ||
+            ! isset( $workflow->shipment_id ) ||
+            (string) $workflow->shipment_id !== (string) $shipment->id
+        ) {
+            return md_calendar_question_evidence_error( 'The workflow runtime context is invalid.' );
+        }
+
+        $version = md_calendar_get_workflow_rules_version( $workflow );
+
+        if ( is_wp_error( $version ) ) {
+            return $version;
+        }
+
+        if ( 2 !== $version ) {
+            return new WP_Error(
+                'workflow_version_not_eligible',
+                'The earlier workflow is not eligible for version 2 operations.'
+            );
+        }
+    }
+
+    $records = md_calendar_get_current_question_records( $shipment );
+
+    if ( is_wp_error( $records ) ) {
+        return $records;
+    }
+
+    $has_current_records = false;
+
+    foreach ( $records as $record ) {
+        if ( null !== $record ) {
+            $has_current_records = true;
+            break;
+        }
+    }
+
+    $section_3_complete = false;
+
+    if ( null !== $workflow && md_calendar_has_section_3_audit_fields( $workflow ) ) {
+        if ( ! md_calendar_has_section_3_completion_evidence( $shipment, $workflow ) ) {
+            return md_calendar_question_evidence_error( 'Existing Section 3 completion evidence is inconsistent.' );
+        }
+
+        $section_3_complete = true;
+    }
+
+    $section_2_evidence = (
+        null !== $workflow &&
+        md_calendar_has_section_2_completion_evidence( $shipment, $workflow )
+    );
+
+    if ( $section_2_evidence ) {
+        $evidence = md_calendar_validate_versioned_question_evidence_set(
+            $shipment,
+            $workflow,
+            $records
+        );
+
+        if ( is_wp_error( $evidence ) ) {
+            return $evidence;
+        }
+
+        $states = $evidence['states'];
+
+        if ( $section_3_complete ) {
+            $formal = md_calendar_validate_v2_formal_completion_prerequisites(
+                $records, $evidence, $workflow->section_3_completed_at
+            );
+
+            if ( is_wp_error( $formal ) ) {
+                return $formal;
+            }
+        }
+    } else {
+        if ( $has_current_records || $section_3_complete ) {
+            return md_calendar_question_evidence_error(
+                'Current question evidence exists without valid Section 2 completion.'
+            );
+        }
+
+        $states = array();
+        for ( $q = 1; $q <= 8; $q++ ) {
+            $states[$q] = md_calendar_get_v2_question_evidence_state( $shipment, $q, null, array() );
+        }
+
+        $evidence = null;
+    }
+
+    $assessment = md_calendar_build_v2_assessment( $states );
+
+    return array(
+        // NULL is an uninitialised workflow, not a saved rules version.
+        'workflow_rules_version' => ( null === $workflow ? null : 2 ),
+        'records' => $records,
+        'states' => $states,
+        'evidence' => $evidence,
+        'assessment' => $assessment,
+        'dependencies' => md_calendar_build_v2_manufacturing_dependencies( $assessment, $states[7] ),
+        'locks' => md_calendar_build_v2_pre_production_lock_state(
+            $states,
+            $assessment,
+            $section_3_complete
+        ),
+        'section_2_evidence' => $section_2_evidence,
+    );
+}
+
+
+/**
+ * Retrieve the authoritative workflow for read-only dispatch.
+ * A missing row is distinguished from a database error.
+ */
+function md_calendar_get_pre_production_runtime_workflow( $shipment ) {
+    if (
+        ! is_object( $shipment ) ||
+        is_wp_error( $shipment ) ||
+        ! isset( $shipment->id, $shipment->assignment_revision ) ||
+        ! md_calendar_is_valid_evidence_uint( $shipment->id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint(
+            $shipment->assignment_revision,
+            '18446744073709551615',
+            true
+        )
+    ) {
+        return md_calendar_question_evidence_error( 'The shipment context is invalid.' );
+    }
+
+    $workflow = md_calendar_get_shipment_workflow( (int) $shipment->id );
+
+    if ( is_wp_error( $workflow ) || null === $workflow ) {
+        return $workflow;
+    }
+
+    if (
+        ! is_object( $workflow ) ||
+        ! isset( $workflow->shipment_id ) ||
+        (string) $workflow->shipment_id !== (string) $shipment->id
+    ) {
+        return md_calendar_question_evidence_error( 'The workflow does not match the shipment.' );
+    }
+
+    $version = md_calendar_get_workflow_rules_version( $workflow );
+
+    return is_wp_error( $version ) ? $version : $workflow;
+}
+
+
+/**
+ * The existing shared entry points now dispatch using the stored
+ * workflow version. Version 1 interpretation is kept in the original
+ * legacy functions, never used as a fallback for version 2.
+ */
+function md_calendar_get_pre_production_assessment_state( $shipment ) {
+    $workflow = md_calendar_get_pre_production_runtime_workflow( $shipment );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    if ( null !== $workflow && 1 === md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return md_calendar_get_legacy_pre_production_assessment_state( $shipment );
+    }
+
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    return is_wp_error( $runtime ) ? $runtime : $runtime['assessment'];
+}
+
+
+function md_calendar_get_pre_production_lock_state( $shipment ) {
+    $workflow = md_calendar_get_pre_production_runtime_workflow( $shipment );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    if ( null !== $workflow && 1 === md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return md_calendar_get_legacy_pre_production_lock_state( $shipment );
+    }
+
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    return is_wp_error( $runtime ) ? $runtime : $runtime['locks'];
+}
+
+
+function md_calendar_get_manufacturing_dependencies( $shipment ) {
+    $workflow = md_calendar_get_pre_production_runtime_workflow( $shipment );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    if ( null !== $workflow && 1 === md_calendar_get_workflow_rules_version( $workflow ) ) {
+        return md_calendar_get_legacy_manufacturing_dependencies( $shipment );
+    }
+
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    return is_wp_error( $runtime ) ? $runtime : $runtime['dependencies'];
+}
+
+
+/**
+ * Eligibility for current writes, distinct from saved evidence.
+ * The caller still checks the nonce and request/assignment revision
+ * under the shipment lock.
+ */
+function md_calendar_get_v2_permission_runtime( $shipment ) {
+    if ( ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ) {
+        return new WP_Error( 'permission_denied', 'Permission denied.' );
+    }
+
+    $workflow = md_calendar_get_pre_production_runtime_workflow( $shipment );
+
+    if ( is_wp_error( $workflow ) ) {
+        return $workflow;
+    }
+
+    $eligible = md_calendar_validate_section_3_workflow_eligibility( $shipment, $workflow );
+
+    if ( true !== $eligible ) {
+        return is_wp_error( $eligible )
+            ? $eligible
+            : new WP_Error( 'invalid_workflow_eligibility', 'The workflow is not eligible.' );
+    }
+
+    return md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+}
+
+
+/**
+ * A permission calculation must use the actual current saved row.
+ * This comparison also detects a stale record supplied by a renderer
+ * or an internal caller. Request answer-token checks are separate.
+ */
+function md_calendar_question_permission_record_matches( $supplied, $current ) {
+    if ( null === $supplied || null === $current ) {
+        return null === $supplied && null === $current;
+    }
+
+    if ( ! is_object( $supplied ) || is_wp_error( $supplied ) || ! is_object( $current ) ) {
+        return false;
+    }
+
+    foreach (
+        array(
+            'shipment_id', 'assignment_revision', 'question_no',
+            'answer_data', 'answered_by', 'answered_at', 'approval_required',
+            'approved_by', 'approved_at', 'completed_by', 'completed_at',
+            'created_at', 'updated_at',
+        ) as $field
+    ) {
+        if ( ! property_exists( $supplied, $field ) || ! property_exists( $current, $field ) ) {
+            return false;
+        }
+
+        $a = $supplied->{$field};
+        $b = $current->{$field};
+
+        if (
+            null === $a || null === $b
+                ? $a !== $b
+                : ( ! is_scalar( $a ) || ! is_scalar( $b ) || (string) $a !== (string) $b )
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+/**
+ * Defence in depth for builders also used from the coordinated
+ * transactional handlers. Do not derive permissions from an empty,
+ * earlier, completed or non-Pending workflow runtime.
+ */
+function md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) {
+    return (
+        is_array( $runtime ) &&
+        2 === ( $runtime['workflow_rules_version'] ?? null ) &&
+        true === ( $runtime['section_2_evidence'] ?? false ) &&
+        false === ( $runtime['locks']['section_3_complete'] ?? true ) &&
+        is_object( $shipment ) &&
+        'pending' === ( $shipment->status ?? null ) &&
+        0 === md_calendar_get_legacy_shipment_type( $shipment ) &&
+        is_user_logged_in() &&
+        current_user_can( 'manage_woocommerce' ) &&
+        md_calendar_has_valid_assigned_operator( $shipment ) &&
+        md_calendar_has_valid_assigned_machine( $shipment )
+    );
+}
+
+
+/**
+ * Prepare the per-question Q1-6 permission result from validated
+ * runtime state. A read-only function; no authorisation is granted
+ * merely by calling it.
+ */
+function md_calendar_build_v2_standard_check_permissions( $shipment, $runtime, $question_no ) {
+    $permissions = array(
+        'can_answer' => false,
+        'can_reset' => false,
+        'can_approve' => false,
+        'can_undo' => false,
+    );
+
+    if (
+        ! md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) ||
+        ! is_int( $question_no ) ||
+        $question_no < 1 ||
+        $question_no > 6
+    ) {
+        return $permissions;
+    }
+
+    $state = $runtime['states'][$question_no];
+    $record = $runtime['records'][$question_no];
+    $locks = $runtime['locks'];
+    $assessment = $runtime['assessment'];
+
+    $operator = md_calendar_is_assigned_operator( $shipment );
+    $superadmin = md_is_calendar_superadmin();
+    $actor = (string) get_current_user_id();
+    $stock = ( 1 === $question_no );
+
+    $answer_locked = $stock ? $locks['stock_locked'] : $locks['manufacturing_assessment_locked'];
+    $approval_locked = $stock ? $locks['stock_approval_locked'] : $locks['manufacturing_approval_locked'];
+    $undo_locked = $stock ? $locks['stock_undo_locked'] : $locks['manufacturing_undo_locked'];
+
+    $permissions['can_answer'] = (
+        $operator &&
+        ! $answer_locked &&
+        ! $state['answered'] &&
+        ! $state['completed']
+    );
+
+    $permissions['can_undo'] = (
+        $operator &&
+        ! $undo_locked &&
+        $state['answered'] &&
+        ! $state['approved'] &&
+        null !== $record &&
+        (string) $record->answered_by === $actor
+    );
+
+    // Q1 is independent. Questions 2-6 retain the requirement that
+    // every Q1-6 answer has been entered (Q1 may still be unresolved).
+    // Other manufacturing internal approvals do not prevent approval
+    // of a different outstanding negative manufacturing question.
+    $permissions['can_approve'] = (
+        $superadmin &&
+        ! $approval_locked &&
+        ( $stock || $assessment['all_answered'] ) &&
+        'no' === $state['answer'] &&
+        $state['approval_required'] &&
+        ! $state['approved'] &&
+        ! $state['completed'] &&
+        null !== $record &&
+        null !== $record->answered_by &&
+        (string) $record->answered_by !== $actor
+    );
+
+    return $permissions;
+}
+
+
+/**
+ * Default Q7 permissions. The existing generic keys remain for the
+ * renderer; scope-specific keys are required by the new AJAX actions.
+ */
+function md_calendar_v2_denied_manufacturing_permissions() {
+    return array(
+        'can_answer_yes' => false,
+        'can_answer_no' => false,
+        'can_add_concession' => false,
+        'can_delete_concession' => false,
+        'can_complete_no' => false,
+        'can_undo' => false,
+        'can_add_stock_concession' => false,
+        'can_add_manufacturing_concession' => false,
+        'can_withdraw_stock_concession' => false,
+        'can_withdraw_manufacturing_concession' => false,
+        'can_authorise_stock_concession' => false,
+        'can_authorise_manufacturing_concession' => false,
+        'can_confirm_reassessment' => false,
+        'withdrawable_concession_ids' => array(),
+    );
+}
+
+
+function md_calendar_build_v2_manufacturing_check_permissions( $shipment, $runtime ) {
+    $permissions = md_calendar_v2_denied_manufacturing_permissions();
+
+    if ( ! md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) ) {
+        return $permissions;
+    }
+
+    $state = $runtime['states'][7];
+    $record = $runtime['records'][7];
+    $dependencies = $runtime['dependencies'];
+    $locks = $runtime['locks'];
+
+    if ( $locks['manufacturing_locked'] || $locks['section_3_complete'] ) {
+        return $permissions;
+    }
+
+    $operator = md_calendar_is_assigned_operator( $shipment );
+    $superadmin = md_is_calendar_superadmin();
+    $actor = (string) get_current_user_id();
+
+    if ( $operator && ! $state['answered'] && ! $state['completed'] ) {
+        $permissions['can_answer_yes'] = $dependencies['yes_allowed'];
+        $permissions['can_answer_no'] = $dependencies['no_allowed'];
+        $permissions['can_confirm_reassessment'] = (
+            $state['manufacturing_reassessment_required'] &&
+            ( $dependencies['yes_allowed'] || $dependencies['no_allowed'] )
+        );
+    }
+
+    $permissions['can_undo'] = (
+        $operator &&
+        ! $locks['question_7_undo_locked'] &&
+        $state['answered'] &&
+        ! $state['approved'] &&
+        null !== $record &&
+        (string) $record->answered_by === $actor
+    );
+
+    if (
+        ! $superadmin ||
+        $locks['concessions_locked'] ||
+        'no' !== $state['answer'] ||
+        ! $state['approval_required'] ||
+        $state['completed'] ||
+        $state['manufacturing_reassessment_required']
+    ) {
+        return $permissions;
+    }
+
+    $permissions['can_add_stock_concession'] = $dependencies['stock_concession_available'];
+    $permissions['can_add_manufacturing_concession'] = $dependencies['manufacturing_concession_available'];
+
+    // Withdrawal is allowed only for specific still-pending IDs.
+    // Never interpret an authorised concession as deletable.
+    foreach ( array( 'stock', 'manufacturing' ) as $scope ) {
+        foreach ( $state['pending_concessions'][$scope] as $concession ) {
+            $permissions['withdrawable_concession_ids'][] = $concession['concession_id'];
+        }
+
+        $permissions['can_withdraw_' . $scope . '_concession'] =
+            ! empty( $state['pending_concessions'][$scope] );
+    }
+
+    $different_authoriser = (
+        null !== $record &&
+        null !== $record->answered_by &&
+        (string) $record->answered_by !== $actor &&
+        (string) $shipment->assigned_operator_id !== $actor
+    );
+
+    $permissions['can_authorise_stock_concession'] = (
+        $different_authoriser &&
+        $dependencies['stock_concession_available'] &&
+        ! empty( $state['pending_concessions']['stock'] )
+    );
+
+    $permissions['can_authorise_manufacturing_concession'] = (
+        $different_authoriser &&
+        $dependencies['manufacturing_concession_available'] &&
+        ! empty( $state['pending_concessions']['manufacturing'] )
+    );
+
+    $permissions['can_add_concession'] = (
+        $permissions['can_add_stock_concession'] ||
+        $permissions['can_add_manufacturing_concession']
+    );
+    $permissions['can_delete_concession'] = ! empty( $permissions['withdrawable_concession_ids'] );
+    $permissions['can_complete_no'] = (
+        $permissions['can_authorise_stock_concession'] ||
+        $permissions['can_authorise_manufacturing_concession']
+    );
+
+    return $permissions;
+}
+
+
+/**
+ * Q8 is deliberately independent of Q1-7 authorisation locks, but
+ * requires every Q1-7 completion and no outstanding reassessment.
+ */
+function md_calendar_build_v2_materials_check_permissions( $shipment, $runtime ) {
+    $permissions = array( 'can_submit' => false, 'can_undo' => false );
+
+    if (
+        ! md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) ||
+        ! md_calendar_is_eligible_materials_checker( $shipment ) ||
+        $runtime['locks']['section_3_complete'] ||
+        ! $runtime['assessment']['all_complete'] ||
+        ! $runtime['states'][7]['completed'] ||
+        0 !== $runtime['states'][7]['pending_concession_count'] ||
+        $runtime['states'][7]['manufacturing_reassessment_required']
+    ) {
+        return $permissions;
+    }
+
+    $state = $runtime['states'][8];
+    $permissions['can_submit'] = (
+        ! $state['answered'] &&
+        ! $state['completed']
+    );
+    $permissions['can_undo'] = (
+        $state['completed'] &&
+        'yes' === $state['answer'] &&
+        (string) $state['checker_user_id'] === (string) get_current_user_id()
+    );
+
+    return $permissions;
+}
+
+/**
+ * CR-01 / IMP-04 — transactional version 2 question mutations.
+ * All question writes use the shipment row as their common lock.
+ * Construct and validate the complete proposed evidence set before
+ * writing any row; verify persisted evidence before committing.
+ */
+function md_calendar_v2_mutation_error( $message, $status = 409 ) {
+    return new WP_Error( 'calendar_v2_mutation_failed', $message, $status );
+}
+
+/**
+ * Read and normalise a mutation request. The browser cannot supply
+ * an actor, timestamp, completion method or authorisation evidence.
+ */
+function md_calendar_v2_parse_mutation_request( $kind ) {
+    $read = static function ( $key ) {
+        return isset( $_POST[$key] ) && is_string( $_POST[$key] )
+            ? wp_unslash( $_POST[$key] ) : null;
+    };
+
+    $id = $read( 'shipment_id' );
+    $revision = $read( 'assignment_revision' );
+    $question = $read( 'question_no' );
+    $token = $read( 'answer_token' );
+    $operation = 'undo' === $kind
+        ? 'undo'
+        : ( 'materials' === $kind ? 'submit_materials' : $read( 'operation' ) );
+
+    $questions = array(
+        'standard' => array( '1', '2', '3', '4', '6' ),
+        'adhesive' => array( '5' ),
+        'manufacturing' => array( '7' ),
+        'materials' => array( '8' ),
+        'undo' => array( '1', '2', '3', '4', '5', '6', '7', '8' ),
+    );
+    $operations = array(
+        'standard' => array( 'submit_yes', 'record_no', 'approve_no' ),
+        'adhesive' => array( 'submit_answers', 'approve_no' ),
+        'manufacturing' => array( 'submit_yes', 'record_no', 'add_concession', 'delete_concession', 'complete_no' ),
+        'materials' => array( 'submit_materials' ),
+        'undo' => array( 'undo' ),
+    );
+
+    if (
+        ! isset( $questions[$kind] ) ||
+        ! md_calendar_is_valid_evidence_uint( $id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint( $revision, '18446744073709551615', true ) ||
+        ! in_array( $question, $questions[$kind], true ) ||
+        ! in_array( $operation, $operations[$kind], true ) ||
+        ! is_string( $token ) ||
+        ( '' !== $token && ! wp_is_uuid( $token, 4 ) ) ||
+        ( 'undo' === $kind && '' === $token )
+    ) {
+        return md_calendar_v2_mutation_error( 'Invalid question request. Please refresh the page.', 400 );
+    }
+
+    $request = array(
+        'shipment_id' => (int) $id,
+        'revision' => $revision,
+        'question_no' => (int) $question,
+        'operation' => $operation,
+        'answer_token' => $token,
+        'kind' => $kind,
+    );
+
+    if ( 'materials' === $kind ) {
+        $checker = $read( 'checker_user_id' );
+        if ( ! md_calendar_is_valid_evidence_uint( $checker ) ) {
+            return md_calendar_v2_mutation_error( 'The selected Materials Checker identity is invalid.', 400 );
+        }
+        // Keep the requested self-selection separate from the actual
+        // authenticated actor, which is revalidated under the lock.
+        $request['checker_user_id'] = $checker;
+    }
+
+    if ( 'submit_answers' === $operation ) {
+        $type = $read( 'adhesive_type' );
+        $matches = $read( 'adhesive_matches' );
+        $side = $read( 'adhesive_side_identified' );
+        if ( null === $type || null === $matches || null === $side ) {
+            return md_calendar_v2_mutation_error( 'Required adhesive answers are missing.', 400 );
+        }
+        $validated = md_calendar_validate_adhesive_answers(
+            $type, '' === $matches ? null : $matches, '' === $side ? null : $side
+        );
+        if ( is_wp_error( $validated ) ) {
+            return md_calendar_v2_mutation_error( $validated->get_error_message(), 400 );
+        }
+        $request['adhesive'] = $validated;
+    }
+
+    if ( in_array( $operation, array( 'add_concession', 'complete_no' ), true ) ) {
+        $scope = $read( 'scope' );
+        if ( ! in_array( $scope, array( 'stock', 'manufacturing' ), true ) ) {
+            return md_calendar_v2_mutation_error( 'An explicit stock or manufacturing concession scope is required.', 400 );
+        }
+        $request['scope'] = $scope;
+    }
+
+    if ( 'add_concession' === $operation ) {
+        $fields = md_calendar_validate_concession_fields(
+            $read( 'reason' ), $read( 'concession_number' ), $read( 'authoriser_email' )
+        );
+        if ( is_wp_error( $fields ) ) {
+            return md_calendar_v2_mutation_error( $fields->get_error_message(), 400 );
+        }
+        $request['concession_fields'] = $fields;
+    }
+
+    if ( 'delete_concession' === $operation ) {
+        $cid = $read( 'concession_id' );
+        if ( ! is_string( $cid ) || ! wp_is_uuid( $cid, 4 ) ) {
+            return md_calendar_v2_mutation_error( 'Invalid concession identifier.', 400 );
+        }
+        $request['concession_id'] = strtolower( $cid );
+        // The authoritative scope comes from the stored concession.
+        // If the client supplies a scope, it must agree with that record.
+        if ( array_key_exists( 'scope', $_POST ) ) {
+            $scope = $read( 'scope' );
+            if ( ! in_array( $scope, array( 'stock', 'manufacturing' ), true ) ) {
+                return md_calendar_v2_mutation_error( 'Invalid concession scope.', 400 );
+            }
+            $request['scope'] = $scope;
+        }
+    }
+
+    return $request;
+}
+
+/**
+ * Construct an exact proposed database row without altering the
+ * original object. A mutation always rotates the optimistic token.
+ */
+function md_calendar_v2_propose_question_row( $shipment, $q, $old, $data, $changes, $now ) {
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+    if ( null !== $old && strcmp( $now, $old->updated_at ) < 0 ) {
+        return md_calendar_v2_mutation_error( 'The system clock predates existing question evidence.', 500 );
+    }
+
+    $row = null === $old ? array(
+        'shipment_id' => (int) $shipment->id,
+        'assignment_revision' => (string) $shipment->assignment_revision,
+        'question_no' => $q,
+        'answer_data' => null,
+        'answered_by' => null, 'answered_at' => null,
+        'approval_required' => 0,
+        'approved_by' => null, 'approved_at' => null,
+        'completed_by' => null, 'completed_at' => null,
+        'created_at' => $now, 'updated_at' => $now,
+    ) : (array) $old;
+
+    $data['schema_version'] = 2;
+    $data['answer_token'] = wp_generate_uuid4();
+    $encoded = wp_json_encode( $data );
+
+    if ( false === $encoded ) {
+        return md_calendar_v2_mutation_error( 'Unable to encode the proposed question evidence.', 500 );
+    }
+
+    $row = array_merge( $row, $changes );
+    $row['answer_data'] = $encoded;
+    $row['updated_at'] = $now;
+
+    return (object) $row;
+}
+
+function md_calendar_v2_answer_audit( $answer, $actor, $now ) {
+    return array(
+        'answered_by' => $actor, 'answered_at' => $now,
+        'approval_required' => 'no' === $answer ? 1 : 0,
+        'approved_by' => null, 'approved_at' => null,
+        'completed_by' => 'yes' === $answer ? $actor : null,
+        'completed_at' => 'yes' === $answer ? $now : null,
+    );
+}
+
+function md_calendar_v2_approval_audit( $actor, $now ) {
+    return array(
+        'approval_required' => 1,
+        'approved_by' => $actor, 'approved_at' => $now,
+        'completed_by' => $actor, 'completed_at' => $now,
+    );
+}
+
+/**
+ * Reserve mail on a new negative answer, never on a replay or approval.
+ * An unresolved or successful reservation is not sent a second time.
+ * A known failure may be retried on a fresh negative response.
+ */
+function md_calendar_v2_reserve_notification( &$data, $q, $now ) {
+    $status = 1 === $q
+        ? ( $data['notification_status'] ?? '' )
+        : ( $data['notification']['status'] ?? '' );
+
+    if ( ! in_array( $status, array( '', 'failed' ), true ) ) {
+        return null;
+    }
+
+    // A failure may be retried after an explicit Undo only if its
+    // final outcome is already retained in the previous answer's
+    // archive. If the in-flight outcome arrived after Undo, do not
+    // replace the sole surviving copy of that outcome.
+    if ( 'failed' === $status ) {
+        $old_token = 1 === $q
+            ? $data['notification_token'] : $data['notification']['notification_token'];
+        $archived_failure = false;
+        foreach ( $data['answer_history'] ?? array() as $entry ) {
+            $archived = $entry['answer_data'];
+            $archived_status = 1 === $q
+                ? ( $archived['notification_status'] ?? '' )
+                : ( $archived['notification']['status'] ?? '' );
+            $archived_token = 1 === $q
+                ? ( $archived['notification_token'] ?? '' )
+                : ( $archived['notification']['notification_token'] ?? '' );
+            if ( 'failed' === $archived_status && $old_token === $archived_token ) {
+                $archived_failure = true;
+                break;
+            }
+        }
+        if ( ! $archived_failure ) {
+            return null;
+        }
+    }
+
+    $token = wp_generate_uuid4();
+    if ( 1 === $q ) {
+        unset( $data['notification_sent_at'], $data['notification_failed_at'] );
+        $data['notification_status'] = 'pending';
+        $data['notification_token'] = $token;
+        $data['notification_requested_at'] = $now;
+    } else {
+        $data['notification'] = array(
+            'status' => 'pending',
+            'notification_token' => $token,
+            'requested_at' => $now,
+        );
+    }
+    return $token;
+}
+
+/**
+ * Apply an ordinary assessment response or a distinct internal
+ * approval, using only the already validated locked runtime.
+ */
+function md_calendar_v2_apply_assessment_mutation( $shipment, $runtime, &$records, $request, $actor, $now, &$reservation ) {
+    $q = $request['question_no'];
+    $op = $request['operation'];
+    $permissions = md_calendar_build_v2_standard_check_permissions( $shipment, $runtime, $q );
+    $record = $records[$q];
+    $data = md_calendar_get_pre_production_answer_data( $record );
+
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+
+    if ( 'approve_no' === $op ) {
+        if ( ! $permissions['can_approve'] ) {
+            return md_calendar_v2_mutation_error( 'This assessment is not eligible for your internal approval.', 403 );
+        }
+        $data['approval_method'] = 'internal';
+        $data['completion_method'] = 'internal_approval';
+        $changes = md_calendar_v2_approval_audit( $actor, $now );
+    } else {
+        if ( ! $permissions['can_answer'] ) {
+            return md_calendar_v2_mutation_error( 'This assessment cannot be answered in its current state.', 403 );
+        }
+        if ( 5 === $q ) {
+            $data = array_merge( $data, $request['adhesive'] );
+            $answer = $request['adhesive']['answer'];
+        } else {
+            $answer = 'submit_yes' === $op ? 'yes' : 'no';
+            $data['answer'] = $answer;
+        }
+        if ( 'yes' === $answer ) {
+            $data['completion_method'] = 'operator_positive';
+        }
+        if ( 1 === $q && 'no' === $answer ) {
+            $reservation = md_calendar_v2_reserve_notification( $data, $q, $now );
+        }
+        $changes = md_calendar_v2_answer_audit( $answer, $actor, $now );
+    }
+
+    $next = md_calendar_v2_propose_question_row( $shipment, $q, $record, $data, $changes, $now );
+    if ( is_wp_error( $next ) ) {
+        return $next;
+    }
+    $records[$q] = $next;
+    return true;
+}
+
+/**
+ * Apply a Q7 decision or a scoped concession lifecycle event.
+ * Authorise every pending concession in the requested scope as
+ * one batch; never authorise or withdraw the other scope.
+ */
+function md_calendar_v2_apply_manufacturing_mutation( $shipment, $runtime, &$records, $request, $actor, $now, &$reservation ) {
+    $permissions = md_calendar_build_v2_manufacturing_check_permissions( $shipment, $runtime );
+    $record = $records[7];
+    $data = md_calendar_get_pre_production_answer_data( $record );
+    $op = $request['operation'];
+
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+
+    $changes = array();
+
+    if ( in_array( $op, array( 'submit_yes', 'record_no' ), true ) ) {
+        $answer = 'submit_yes' === $op ? 'yes' : 'no';
+        if ( ! $permissions['can_answer_' . $answer] ) {
+            return md_calendar_v2_mutation_error( 'This concession decision is not available for the current assessment.', 403 );
+        }
+
+        $data['answer'] = $answer;
+        $data['concessions'] = $data['concessions'] ?? array();
+        if ( array_key_exists( 'manufacturing_reassessment_required', $data ) ) {
+            $data['manufacturing_reassessment_required'] = false;
+        }
+        if ( 'yes' === $answer ) {
+            $data['completion_method'] = 'operator_positive';
+        } elseif (
+            empty( $runtime['states'][7]['authorised_concessions']['stock'] ) ||
+            ! empty( $runtime['assessment']['manufacturing_pending_approval_questions'] )
+        ) {
+            // A renewed acknowledgement of an already authorised
+            // stock concession alone does not request another concession.
+            $reservation = md_calendar_v2_reserve_notification( $data, 7, $now );
+        }
+        $changes = md_calendar_v2_answer_audit( $answer, $actor, $now );
+    } elseif ( 'add_concession' === $op ) {
+        $scope = $request['scope'];
+        if ( ! $permissions['can_add_' . $scope . '_concession'] ) {
+            return md_calendar_v2_mutation_error( 'A concession cannot be added for this scope in the current assessment.', 403 );
+        }
+        $data['concessions'][] = array_merge(
+            $request['concession_fields'],
+            array(
+                'concession_id' => wp_generate_uuid4(),
+                'scope' => $scope,
+                'added_by' => $actor, 'added_at' => $now,
+                'deleted_by' => null, 'deleted_at' => null,
+                'authorised_by' => null, 'authorised_at' => null,
+            )
+        );
+    } elseif ( 'delete_concession' === $op ) {
+        $allowed_ids = array_map( 'strtolower', $permissions['withdrawable_concession_ids'] );
+        if ( ! in_array( $request['concession_id'], $allowed_ids, true ) ) {
+            return md_calendar_v2_mutation_error( 'Only a currently pending concession can be withdrawn.', 409 );
+        }
+        $found = false;
+        foreach ( $data['concessions'] as &$concession ) {
+            if ( strtolower( $concession['concession_id'] ) !== $request['concession_id'] ) {
+                continue;
+            }
+            $scope = $concession['scope'];
+            if (
+                ! $permissions['can_withdraw_' . $scope . '_concession'] ||
+                ( isset( $request['scope'] ) && $request['scope'] !== $scope ) ||
+                null !== $concession['authorised_by'] || null !== $concession['deleted_by']
+            ) {
+                unset( $concession );
+                return md_calendar_v2_mutation_error( 'The concession scope or lifecycle has changed.', 409 );
+            }
+            $concession['deleted_by'] = $actor;
+            $concession['deleted_at'] = $now;
+            $found = true;
+            break;
+        }
+        unset( $concession );
+        if ( ! $found ) {
+            return md_calendar_v2_mutation_error( 'The pending concession could not be found.' );
+        }
+    } else {
+        $scope = $request['scope'];
+        if ( ! $permissions['can_authorise_' . $scope . '_concession'] ) {
+            return md_calendar_v2_mutation_error( 'You cannot authorise this concession scope in the current state.', 403 );
+        }
+        $ids = array();
+        foreach ( $data['concessions'] as &$concession ) {
+            if (
+                $scope === $concession['scope'] &&
+                null === $concession['authorised_by'] &&
+                null === $concession['deleted_by']
+            ) {
+                $concession['authorised_by'] = $actor;
+                $concession['authorised_at'] = $now;
+                $ids[] = $concession['concession_id'];
+            }
+        }
+        unset( $concession );
+
+        $questions = 'stock' === $scope
+            ? array( 1 )
+            : $runtime['assessment']['manufacturing_pending_approval_questions'];
+
+        if ( empty( $ids ) || empty( $questions ) ) {
+            return md_calendar_v2_mutation_error( 'There is no applicable pending concession assessment.' );
+        }
+
+        foreach ( $questions as $q ) {
+            $target = $records[$q];
+            $state = $runtime['states'][$q];
+
+            if (
+                null === $target || 'no' !== $state['answer'] ||
+                $state['completed'] || ! $state['approval_required'] ||
+                (string) $target->answered_by === $actor
+            ) {
+                return md_calendar_v2_mutation_error( 'A concession assessment no longer qualifies.' );
+            }
+            $target_data = md_calendar_get_pre_production_answer_data( $target );
+            if ( is_wp_error( $target_data ) ) {
+                return $target_data;
+            }
+            $target_data['approval_method'] = 'customer_concession';
+            $target_data['completion_method'] = 'customer_concession';
+            $target_data['concession_ids'] = $ids;
+            $next = md_calendar_v2_propose_question_row(
+                $shipment, $q, $target, $target_data,
+                md_calendar_v2_approval_audit( $actor, $now ), $now
+            );
+            if ( is_wp_error( $next ) ) {
+                return $next;
+            }
+            $records[$q] = $next;
+        }
+    }
+
+    $next = md_calendar_v2_propose_question_row( $shipment, 7, $record, $data, $changes, $now );
+    if ( is_wp_error( $next ) ) {
+        return $next;
+    }
+    $records[7] = $next;
+    return true;
+}
+
+/**
+ * Preserve the full previous answer and audit in an append-only
+ * history entry. Reset only the current response. Retain a live
+ * notification reservation across reset so an in-flight result can
+ * be reconciled without triggering a duplicate email.
+ */
+function md_calendar_v2_archive_question_row( $shipment, $q, $record, $actor, $now, $reason, $retain_stock = false ) {
+    if ( null === $record ) {
+        return md_calendar_v2_mutation_error( 'A question to be archived is missing.' );
+    }
+    $old = md_calendar_get_pre_production_answer_data( $record );
+    if ( is_wp_error( $old ) ) {
+        return $old;
+    }
+    $history = $old['answer_history'] ?? array();
+    unset( $old['answer_history'] );
+
+    $entry = array(
+        'archive_id' => wp_generate_uuid4(),
+        'archive_reason' => $reason,
+        'archived_by' => $actor,
+        'archived_at' => $now,
+        'answer_data' => $old,
+    );
+    foreach ( array(
+        'answered_by', 'answered_at', 'approval_required',
+        'approved_by', 'approved_at', 'completed_by', 'completed_at',
+        'created_at', 'updated_at',
+    ) as $field ) {
+        $entry[$field] = $record->{$field};
+    }
+    $history[] = $entry;
+    $data = array( 'answer_history' => $history );
+
+    if ( 1 === $q || 7 === $q ) {
+        foreach ( array(
+            'notification_status', 'notification_token', 'notification_requested_at',
+            'notification_sent_at', 'notification_failed_at', 'notification',
+        ) as $field ) {
+            if ( array_key_exists( $field, $old ) ) {
+                $data[$field] = $old[$field];
+            }
+        }
+    }
+
+    if ( 7 === $q ) {
+        $data['concessions'] = array();
+        foreach ( $old['concessions'] ?? array() as $concession ) {
+            // Withdrawn entries are already fully archived. Keep
+            // authorised stock evidence current for its Q1 links.
+            if ( null !== $concession['deleted_by'] ) {
+                continue;
+            }
+            if (
+                $retain_stock && 'stock' === $concession['scope'] &&
+                null !== $concession['authorised_by']
+            ) {
+                $data['concessions'][] = $concession;
+            } else {
+                return md_calendar_v2_mutation_error( 'Undo cannot remove active concession evidence.' );
+            }
+        }
+        if ( $retain_stock ) {
+            if ( empty( $data['concessions'] ) ) {
+                return md_calendar_v2_mutation_error( 'The protected stock authorisation could not be retained.' );
+            }
+            $data['manufacturing_reassessment_required'] = true;
+        }
+    }
+
+    return md_calendar_v2_propose_question_row(
+        $shipment, $q, $record, $data,
+        array(
+            'answered_by' => null, 'answered_at' => null,
+            'approval_required' => 0,
+            'approved_by' => null, 'approved_at' => null,
+            'completed_by' => null, 'completed_at' => null,
+        ), $now
+    );
+}
+
+/**
+ * Undo respects the exact scope locks. Dependency invalidation is
+ * a controlled archive, not a DELETE or a fabricated new response.
+ */
+function md_calendar_v2_apply_undo_mutation( $shipment, $runtime, &$records, $request, $actor, $now, &$invalidated ) {
+    $q = $request['question_no'];
+    $permissions = 7 === $q
+        ? md_calendar_build_v2_manufacturing_check_permissions( $shipment, $runtime )
+        : ( 8 === $q
+            ? md_calendar_build_v2_materials_check_permissions( $shipment, $runtime )
+            : md_calendar_build_v2_standard_check_permissions( $shipment, $runtime, $q )
+        );
+
+    if ( ! $permissions['can_undo'] ) {
+        return md_calendar_v2_mutation_error( 'This answer cannot be undone by your account in the current workflow state.', 403 );
+    }
+
+    $q7 = $runtime['states'][7];
+    $invalidate_q7 = false;
+    $retain_stock = false;
+    if ( 1 === $q ) {
+        // A stock-only concession response loses its justification.
+        // A positive manual response or a manufacturing-negative
+        // concession decision remains meaningful.
+        $invalidate_q7 = (
+            'no' === $q7['answer'] &&
+            empty( $runtime['assessment']['negative_questions'] )
+        );
+    } elseif ( $q >= 2 && $q <= 6 ) {
+        $invalidate_q7 = $q7['answered'] || $q7['completed'];
+        $retain_stock = ! empty( $q7['authorised_concessions']['stock'] );
+    }
+
+    $targets = array(
+        $q => array( 8 === $q ? 'materials_checker_undo' : 'operator_undo', false ),
+    );
+    if ( $invalidate_q7 ) {
+        $targets[7] = array( $retain_stock ? 'manufacturing_reassessment' : 'dependency_invalidation', $retain_stock );
+        $invalidated[] = 7;
+    }
+    if ( $q < 8 && $runtime['states'][8]['completed'] ) {
+        $targets[8] = array( 'dependency_invalidation', false );
+        $invalidated[] = 8;
+    }
+
+    foreach ( $targets as $target => $details ) {
+        $next = md_calendar_v2_archive_question_row(
+            $shipment, $target, $records[$target], $actor, $now, $details[0], $details[1]
+        );
+        if ( is_wp_error( $next ) ) {
+            return $next;
+        }
+        $records[$target] = $next;
+    }
+    return true;
+}
+
+/**
+ * TD-01 / TD-02 / TD-04: deferred completion is evaluated after a
+ * legitimate mutation, never on a refresh. The approval actor and
+ * original approval timestamp remain distinct from the trigger event.
+ */
+function md_calendar_v2_evaluate_question_7( $shipment, &$records, $evidence, $request, $actor, $now ) {
+    $q7 = $evidence['states'][7];
+    if (
+        $q7['completed'] || ! $evidence['assessment_complete'] ||
+        0 !== $q7['pending_concession_count'] ||
+        $q7['manufacturing_reassessment_required']
+    ) {
+        return false;
+    }
+
+    $approvals = $evidence['qualifying_approvals'];
+    $concessions = array_merge(
+        $q7['authorised_concessions']['stock'],
+        $q7['authorised_concessions']['manufacturing']
+    );
+
+    if ( empty( $concessions ) && empty( $approvals ) ) {
+        return false;
+    }
+
+    $method = ! empty( $q7['authorised_concessions']['manufacturing'] )
+        ? 'customer_concession'
+        : ( ! empty( $concessions )
+            ? ( empty( $approvals ) ? 'customer_concession' : 'mixed_authorisation' )
+            : 'automatic_internal'
+        );
+
+    if ( 'automatic_internal' !== $method && 'no' !== $q7['answer'] ) {
+        return md_calendar_v2_mutation_error( 'Concession completion lacks its applicable Question 7 response.' );
+    }
+
+    $record = $records[7];
+    $data = md_calendar_get_pre_production_answer_data( $record );
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+    $data['completion_method'] = $method;
+
+    if ( 'customer_concession' !== $method ) {
+        $selected = md_calendar_select_inherited_manufacturing_approval( $approvals );
+        $authoriser = (string) $selected['approved_by'];
+        $data['approval_method'] = 'mixed_authorisation' === $method ? 'mixed' : 'internal';
+        $trigger = $request['operation'];
+        if ( 'complete_no' === $trigger ) {
+            $trigger = 'authorise_' . $request['scope'] . '_concession';
+        } elseif ( 'delete_concession' === $trigger ) {
+            $trigger = 'withdraw_concession';
+        }
+        $data['automatic_completion_audit'] = array(
+            'system_generated' => true,
+            'triggered_by' => $actor,
+            'triggered_at' => $now,
+            'trigger_operation' => $trigger,
+            'trigger_question_no' => $request['question_no'],
+            'inherited_question_no' => $selected['question_no'],
+            'qualifying_approvals' => $approvals,
+        );
+    } else {
+        // Prefer the latest authorisation within the manufacturing
+        // scope if applicable; UUID provides a deterministic tie-break.
+        $candidates = ! empty( $q7['authorised_concessions']['manufacturing'] )
+            ? $q7['authorised_concessions']['manufacturing']
+            : $q7['authorised_concessions']['stock'];
+        usort( $candidates, static function ( $a, $b ) {
+            $cmp = strcmp( $b['authorised_at'], $a['authorised_at'] );
+            return 0 !== $cmp ? $cmp : strcmp( $b['concession_id'], $a['concession_id'] );
+        } );
+        $authoriser = (string) $candidates[0]['authorised_by'];
+        $data['approval_method'] = 'customer_concession';
+    }
+
+    if ( ! empty( $concessions ) ) {
+        $data['concession_ids'] = array_column( $concessions, 'concession_id' );
+    }
+
+    $next = md_calendar_v2_propose_question_row(
+        $shipment, 7, $record, $data, md_calendar_v2_approval_audit( $authoriser, $now ), $now
+    );
+    if ( is_wp_error( $next ) ) {
+        return $next;
+    }
+    $records[7] = $next;
+    return true;
+}
+
+/**
+ * Persist and read back the exact proposal. SQL numeric identifiers
+ * that may exceed PHP integer range remain canonical decimal strings.
+ */
+function md_calendar_v2_persist_question_proposal( $shipment, $original, $proposed ) {
+    global $wpdb;
+    $table = $wpdb->prefix . 'md_calendar_pre_production_checks';
+    $formats = array(
+        'shipment_id' => '%d', 'assignment_revision' => '%s', 'question_no' => '%d',
+        'answer_data' => '%s', 'answered_by' => '%s', 'answered_at' => '%s',
+        'approval_required' => '%d', 'approved_by' => '%s', 'approved_at' => '%s',
+        'completed_by' => '%s', 'completed_at' => '%s',
+        'created_at' => '%s', 'updated_at' => '%s',
+    );
+    $changed = array();
+
+    for ( $q = 1; $q <= 8; $q++ ) {
+        if ( md_calendar_question_permission_record_matches( $original[$q], $proposed[$q] ) ) {
+            continue;
+        }
+        if ( null === $proposed[$q] ) {
+            return md_calendar_v2_mutation_error( 'A proposed mutation would delete question evidence.', 500 );
+        }
+        $values = (array) $proposed[$q];
+        $values = array_intersect_key( $values, $formats );
+        if ( count( $values ) !== count( $formats ) ) {
+            return md_calendar_v2_mutation_error( 'The proposed question row is incomplete.', 500 );
+        }
+        if ( null === $original[$q] ) {
+            $write_formats = array();
+            foreach ( $values as $key => $value ) {
+                $write_formats[] = $formats[$key];
+            }
+            $result = $wpdb->insert( $table, $values, $write_formats );
+        } else {
+            unset( $values['shipment_id'], $values['assignment_revision'], $values['question_no'], $values['created_at'] );
+            $write_formats = array();
+            foreach ( $values as $key => $value ) {
+                $write_formats[] = $formats[$key];
+            }
+            $result = $wpdb->update(
+                $table, $values,
+                array(
+                    'shipment_id' => (int) $shipment->id,
+                    'assignment_revision' => (string) $shipment->assignment_revision,
+                    'question_no' => $q,
+                ),
+                $write_formats, array( '%d', '%s', '%d' )
+            );
+        }
+        if ( 1 !== $result ) {
+            return md_calendar_v2_mutation_error( 'Unable to persist exactly one proposed question row.', 500 );
+        }
+        $changed[] = $q;
+    }
+
+    if ( empty( $changed ) ) {
+        return md_calendar_v2_mutation_error( 'No question mutation was prepared.', 500 );
+    }
+
+    $saved = md_calendar_get_current_question_records( $shipment );
+    if ( is_wp_error( $saved ) ) {
+        return $saved;
+    }
+    for ( $q = 1; $q <= 8; $q++ ) {
+        if ( ! md_calendar_question_permission_record_matches( $proposed[$q], $saved[$q] ) ) {
+            return md_calendar_v2_mutation_error( 'The persisted question evidence does not match the proposal.', 500 );
+        }
+    }
+    return $changed;
+}
+
+/**
+ * Execute a mutation within a transaction owned by the caller.
+ * No JSON response or external side effect may occur in this function.
+ */
+function md_calendar_v2_execute_question_mutation( $request ) {
+    global $wpdb;
+    $table = $wpdb->prefix . 'split_schedule_orders';
+    $shipment = $wpdb->get_row(
+        $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d FOR UPDATE", $request['shipment_id'] )
+    );
+    if ( ! empty( $wpdb->last_error ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to lock the shipment.', 500 );
+    }
+    if ( ! $shipment ) {
+        return md_calendar_v2_mutation_error( 'Shipment not found.', 404 );
+    }
+    if ( (string) $shipment->assignment_revision !== $request['revision'] ) {
+        return md_calendar_v2_mutation_error( 'The shipment assignments have changed. Please refresh the page.' );
+    }
+    $workflow = md_calendar_get_shipment_workflow( $request['shipment_id'] );
+    if ( is_wp_error( $workflow ) ) {
+        return md_calendar_v2_mutation_error( $workflow->get_error_message(), 500 );
+    }
+    $eligible = md_calendar_validate_section_3_workflow_eligibility( $shipment, $workflow );
+    if ( true !== $eligible ) {
+        return is_wp_error( $eligible ) ? $eligible : md_calendar_v2_mutation_error( 'Section 3 is not eligible.' );
+    }
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    if ( is_wp_error( $runtime ) ) {
+        return $runtime;
+    }
+    if ( ! md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) ) {
+        return md_calendar_v2_mutation_error( 'The current assignment is not eligible for Section 3 operations.', 403 );
+    }
+    $q = $request['question_no'];
+    if (
+        'materials' === $request['kind'] &&
+        (
+            (string) get_current_user_id() !== $request['checker_user_id'] ||
+            ! md_calendar_is_eligible_materials_checker( $shipment )
+        )
+    ) {
+        return md_calendar_v2_mutation_error( 'You must submit your own eligible Materials Checker identity.', 403 );
+    }
+    if ( ! hash_equals( $runtime['states'][$q]['answer_token'], $request['answer_token'] ) ) {
+        return md_calendar_v2_mutation_error( 'This answer has changed. Please refresh the page.' );
+    }
+
+    $actor = (string) get_current_user_id();
+    $now = current_time( 'mysql', true );
+    if ( ! md_calendar_is_valid_evidence_uint( $actor ) || ! md_calendar_is_valid_evidence_timestamp( $now ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to establish the question audit context.', 500 );
+    }
+
+    $records = $runtime['records'];
+    $reservation = null;
+    $invalidated = array();
+
+    if ( 'undo' === $request['operation'] ) {
+        $result = md_calendar_v2_apply_undo_mutation( $shipment, $runtime, $records, $request, $actor, $now, $invalidated );
+    } elseif ( 8 === $q ) {
+        $result = md_calendar_v2_apply_materials_mutation( $shipment, $runtime, $records, $request, $actor, $now );
+    } elseif ( 7 === $q ) {
+        $result = md_calendar_v2_apply_manufacturing_mutation( $shipment, $runtime, $records, $request, $actor, $now, $reservation );
+    } else {
+        $result = md_calendar_v2_apply_assessment_mutation( $shipment, $runtime, $records, $request, $actor, $now, $reservation );
+    }
+    if ( true !== $result ) {
+        return $result;
+    }
+
+    $evidence = md_calendar_validate_versioned_question_evidence_set( $shipment, $workflow, $records );
+    if ( is_wp_error( $evidence ) ) {
+        return $evidence;
+    }
+
+    // Q8 submission and direct Undo must not mutate Q1-7 or trigger
+    // any Question 7 automatic authorisation.
+    if ( 8 === $q ) {
+        for ( $i = 1; $i <= 7; $i++ ) {
+            if ( ! md_calendar_question_permission_record_matches( $runtime['records'][$i], $records[$i] ) ) {
+                return md_calendar_v2_mutation_error( 'A Materials Checker operation cannot modify Questions 1-7.', 500 );
+            }
+        }
+        if (
+            'submit_materials' === $request['operation'] &&
+            true !== $evidence['all_complete']
+        ) {
+            return md_calendar_v2_mutation_error( 'Unable to validate all eight completed question records.', 500 );
+        }
+    }
+
+    if ( $q <= 7 ) {
+        $completed = md_calendar_v2_evaluate_question_7( $shipment, $records, $evidence, $request, $actor, $now );
+        if ( is_wp_error( $completed ) ) {
+            return $completed;
+        }
+        $evidence = md_calendar_validate_versioned_question_evidence_set( $shipment, $workflow, $records );
+        if ( is_wp_error( $evidence ) ) {
+            return $evidence;
+        }
+    }
+
+    $changed = md_calendar_v2_persist_question_proposal( $shipment, $runtime['records'], $records );
+    if ( is_wp_error( $changed ) ) {
+        return $changed;
+    }
+    if ( 8 === $q && array( 8 ) !== $changed ) {
+        return md_calendar_v2_mutation_error( 'A Materials Checker operation must change exactly one Question 8 record.', 500 );
+    }
+
+    // Full persisted runtime includes the cross-question validator.
+    $saved = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    if ( is_wp_error( $saved ) ) {
+        return $saved;
+    }
+    for ( $i = 1; $i <= 8; $i++ ) {
+        if ( ! md_calendar_question_permission_record_matches( $records[$i], $saved['records'][$i] ) ) {
+            return md_calendar_v2_mutation_error( 'Unable to verify the complete persisted evidence set.', 500 );
+        }
+    }
+
+    $permissions = 7 === $q
+        ? md_calendar_build_v2_manufacturing_check_permissions( $shipment, $saved )
+        : ( 8 === $q
+            ? md_calendar_build_v2_materials_check_permissions( $shipment, $saved )
+            : md_calendar_build_v2_standard_check_permissions( $shipment, $saved, $q )
+        );
+    $state = $saved['states'][$q];
+    if ( 7 === $q ) {
+        unset( $state['concessions'] );
+    }
+    $data = md_calendar_get_pre_production_answer_data( $saved['records'][$q] );
+    if ( is_wp_error( $data ) ) {
+        return $data;
+    }
+    $status = 1 === $q ? ( $data['notification_status'] ?? '' )
+        : ( 7 === $q ? ( $data['notification']['status'] ?? '' ) : '' );
+
+    return array(
+        'shipment' => $shipment,
+        'actor' => $actor,
+        'reservation' => $reservation,
+        'response' => array(
+            'shipment_id' => $request['shipment_id'],
+            'assignment_revision' => $request['revision'],
+            'question_no' => $q,
+            'operation' => $request['operation'],
+            'state' => $state,
+            'permissions' => $permissions,
+            'changed_questions' => $changed,
+            'invalidated_questions' => $invalidated,
+            'reload_required' => true,
+            'notification_reserved' => null !== $reservation,
+            'notification_status' => $status,
+            'notification_warning' => '',
+            'message' => 'undo' === $request['operation']
+                ? 'The answer has been successfully undone.'
+                : ( 'submit_materials' === $request['operation']
+                    ? 'Materials Checker confirmation successfully recorded.'
+                    : 'The question evidence has been successfully saved.'
+                ),
+        ),
+    );
+}
+
+/**
+ * Record an email delivery outcome, under the same shipment lock,
+ * for precisely the reserved revision and token. The answer token
+ * and all other evidence remain unchanged. No attempt to resend.
+ */
+function md_calendar_v2_record_notification_outcome( $shipment_id, $revision, $q, $token, $sent ) {
+    global $wpdb;
+
+    if (
+        ! md_calendar_is_valid_evidence_uint( $shipment_id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint( $revision, '18446744073709551615', true ) ||
+        ! in_array( $q, array( 1, 7 ), true ) ||
+        ! is_string( $token ) || ! wp_is_uuid( $token, 4 ) || ! is_bool( $sent )
+    ) {
+        return md_calendar_v2_mutation_error( 'Invalid notification outcome.', 400 );
+    }
+
+    if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to start notification transaction.', 500 );
+    }
+    $fail = static function ( $message ) use ( $wpdb ) {
+        $wpdb->query( 'ROLLBACK' );
+        return md_calendar_v2_mutation_error( $message, 500 );
+    };
+
+    try {
+        $table = $wpdb->prefix . 'split_schedule_orders';
+        $shipment = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d FOR UPDATE", $shipment_id ) );
+        if ( ! empty( $wpdb->last_error ) || ! $shipment ) {
+            return $fail( 'Unable to lock the notification shipment.' );
+        }
+        $record = md_calendar_get_pre_production_check( $shipment_id, $revision, $q );
+        $data = md_calendar_get_pre_production_answer_data( $record );
+
+        if (
+            null === $record || is_wp_error( $record ) || is_wp_error( $data ) ||
+            2 !== ( $data['schema_version'] ?? null )
+        ) {
+            return $fail( 'The reserved version 2 notification no longer exists.' );
+        }
+
+        $validation = 1 === $q ? md_calendar_validate_v2_stock_notification( $data )
+            : md_calendar_validate_manufacturing_notification( $data );
+        if ( is_wp_error( $validation ) ) {
+            return $fail( 'The reserved notification is invalid.' );
+        }
+
+        $status = 'sent';
+        $now = current_time( 'mysql', true );
+        if ( ! $sent ) {
+            $status = 'failed';
+        }
+        if ( ! md_calendar_is_valid_evidence_timestamp( $now ) || strcmp( $now, $record->updated_at ) < 0 ) {
+            return $fail( 'Invalid notification outcome timestamp.' );
+        }
+
+        if ( 1 === $q ) {
+            if ( 'pending' !== ( $data['notification_status'] ?? '' ) ||
+                ! hash_equals( $data['notification_token'] ?? '', $token ) ) {
+                return $fail( 'The reserved stock notification has changed.' );
+            }
+            $data['notification_status'] = $status;
+            $data['notification_' . $status . '_at'] = $now;
+        } else {
+            if ( 'pending' !== ( $data['notification']['status'] ?? '' ) ||
+                ! hash_equals( $data['notification']['notification_token'] ?? '', $token ) ) {
+                return $fail( 'The reserved manufacturing notification has changed.' );
+            }
+            $data['notification']['status'] = $status;
+            $data['notification'][$status . '_at'] = $now;
+        }
+
+        $validation = 1 === $q ? md_calendar_validate_v2_stock_notification( $data )
+            : md_calendar_validate_manufacturing_notification( $data );
+        $encoded = wp_json_encode( $data );
+        if ( is_wp_error( $validation ) || false === $encoded ) {
+            return $fail( 'Unable to validate the notification outcome.' );
+        }
+
+        $checks = $wpdb->prefix . 'md_calendar_pre_production_checks';
+        $updated = $wpdb->update(
+            $checks,
+            array( 'answer_data' => $encoded, 'updated_at' => $now ),
+            array( 'shipment_id' => $shipment_id, 'assignment_revision' => $revision, 'question_no' => $q ),
+            array( '%s', '%s' ), array( '%d', '%s', '%d' )
+        );
+        $expected = clone $record;
+        $expected->answer_data = $encoded;
+        $expected->updated_at = $now;
+        $saved = md_calendar_get_pre_production_check( $shipment_id, $revision, $q );
+        if ( 1 !== $updated || ! md_calendar_question_permission_record_matches( $expected, $saved ) ) {
+            return $fail( 'Unable to verify the notification outcome.' );
+        }
+        if ( false === $wpdb->query( 'COMMIT' ) ) {
+            return $fail( 'Unable to commit the notification outcome.' );
+        }
+    } catch ( Throwable $exception ) {
+        return $fail( 'The notification outcome could not be confirmed.' );
+    }
+    return true;
+}
+
+/**
+ * The sole AJAX entry path for Q1-8 mutations and controlled Undo.
+ * Mail is reserved and committed with the answer, then sent outside
+ * the transaction; a failure does not reverse saved evidence.
+ */
+function md_calendar_v2_handle_question_mutation( $kind ) {
+    global $wpdb;
+
+    if (
+        ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ||
+        ! check_ajax_referer( 'md_calendar_section_3_nonce', 'nonce', false )
+    ) {
+        wp_send_json_error( array( 'message' => 'Permission denied or invalid security token.' ), 403 );
+    }
+
+    $request = md_calendar_v2_parse_mutation_request( $kind );
+    if ( is_wp_error( $request ) ) {
+        wp_send_json_error( array( 'message' => $request->get_error_message() ), 400 );
+    }
+
+    if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+        wp_send_json_error( array( 'message' => 'Unable to start the question transaction.' ), 500 );
+    }
+
+    try {
+        $result = md_calendar_v2_execute_question_mutation( $request );
+        if ( is_wp_error( $result ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = $result;
+        } elseif ( ! is_array( $result ) || ! isset( $result['response'] ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = md_calendar_v2_mutation_error( 'Unable to establish the saved question state.', 500 );
+        } elseif ( false === $wpdb->query( 'COMMIT' ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            $error = md_calendar_v2_mutation_error( 'Unable to confirm the transaction. Please refresh the page.', 500 );
+        } else {
+            $error = null;
+        }
+    } catch ( Throwable $exception ) {
+        $wpdb->query( 'ROLLBACK' );
+        $error = md_calendar_v2_mutation_error( 'The question transaction could not be confirmed. Please refresh the page.', 500 );
+        error_log( 'Calendar V2 IMP-04 question mutation exception. Shipment ID: ' . $request['shipment_id'] );
+    }
+
+    if ( is_wp_error( $error ) ) {
+        $status = $error->get_error_data();
+        wp_send_json_error(
+            array( 'message' => $error->get_error_message() ),
+            is_int( $status ) && $status >= 400 && $status <= 599 ? $status : 409
+        );
+    }
+
+    $response = $result['response'];
+    if ( null !== $result['reservation'] ) {
+        try {
+            $sent = 1 === $request['question_no']
+                ? md_calendar_send_stock_shortage_email( $result['shipment'], (int) $result['actor'] )
+                : md_calendar_send_manufacturing_concession_email( $result['shipment'], (int) $result['actor'] );
+            $outcome = md_calendar_v2_record_notification_outcome(
+                $request['shipment_id'], $request['revision'], $request['question_no'],
+                $result['reservation'], true === $sent
+            );
+            $response['notification_status'] = true === $outcome
+                ? ( true === $sent ? 'sent' : 'failed' ) : 'pending';
+        } catch ( Throwable $exception ) {
+            // Delivery may have happened. Keep the reservation and
+            // avoid automatically sending another copy.
+            $response['notification_status'] = 'pending';
+        }
+    }
+    if ( 'pending' === $response['notification_status'] ) {
+        $response['notification_warning'] = 'The answer is saved, but the automatic email outcome has not been confirmed. Please contact a Calendar Superadmin.';
+    } elseif ( 'failed' === $response['notification_status'] ) {
+        $response['notification_warning'] = 'The answer is saved, but the automatic email could not be sent. Please contact a Calendar Superadmin.';
+    }
+    wp_send_json_success( $response );
+}
+
+/**
+ * CR-01 / IMP-05
+ *
+ * Record the Materials Checker confirmation in the common proposed
+ * evidence set. The authenticated account, not the browser, supplies
+ * the saved name, email and audit actor. No Q1-7 changes or new
+ * authorisation event can be produced by this operation.
+ */
+function md_calendar_v2_apply_materials_mutation( $shipment, $runtime, &$records, $request, $actor, $now ) {
+    if (
+        8 !== $request['question_no'] ||
+        'submit_materials' !== $request['operation'] ||
+        'materials' !== $request['kind'] ||
+        $actor !== ( $request['checker_user_id'] ?? null ) ||
+        ! md_calendar_is_eligible_materials_checker( $shipment )
+    ) {
+        return md_calendar_v2_mutation_error(
+            'You must submit your own eligible Materials Checker identity.', 403
+        );
+    }
+
+    $permissions = md_calendar_build_v2_materials_check_permissions( $shipment, $runtime );
+
+    if (
+        ! $permissions['can_submit'] ||
+        ! $runtime['assessment']['all_complete'] ||
+        ! $runtime['states'][7]['completed'] ||
+        0 !== $runtime['states'][7]['pending_concession_count'] ||
+        $runtime['states'][7]['manufacturing_reassessment_required']
+    ) {
+        return md_calendar_v2_mutation_error(
+            'Questions 1-7 must be validly completed before the Materials Checker confirmation can be submitted.'
+        );
+    }
+
+    $user = wp_get_current_user();
+    $name = sanitize_text_field( md_calendar_superadmin_get_name( $user ) );
+    $email = $user->user_email;
+
+    if (
+        ! $user->exists() ||
+        (string) $user->ID !== $actor ||
+        '' === trim( $name ) ||
+        ! is_string( $email ) ||
+        ! is_email( $email )
+    ) {
+        return md_calendar_v2_mutation_error(
+            'Your Materials Checker name or email address is invalid.', 400
+        );
+    }
+
+    $previous = $records[8];
+    $old_data = md_calendar_get_pre_production_answer_data( $previous );
+
+    if ( is_wp_error( $old_data ) ) {
+        return $old_data;
+    }
+
+    // The existing approved schema uses operator_positive for a
+    // positive, self-completed response. For Q8 the actual actor is
+    // always the independent Materials Checker, never the Operator.
+    $data = array(
+        'answer' => 'yes',
+        'checker_name' => $name,
+        'checker_email' => $email,
+        'completion_method' => 'operator_positive',
+        'answer_history' => $old_data['answer_history'] ?? array(),
+    );
+
+    $next = md_calendar_v2_propose_question_row(
+        $shipment, 8, $previous, $data,
+        md_calendar_v2_answer_audit( 'yes', $actor, $now ),
+        $now
+    );
+
+    if ( is_wp_error( $next ) ) {
+        return $next;
+    }
+
+    $records[8] = $next;
+    return true;
+}
+
+/**
+ * Verify the final Section 3 completion date against the complete
+ * version 2 prerequisite evidence. A valid formal workflow audit
+ * cannot predate any of the eight current question completions.
+ *
+ * No current user/role registry is used to reinterpret past evidence.
+ * The caller must supply an already validated question set.
+ */
+function md_calendar_validate_v2_formal_completion_prerequisites( $records, $evidence, $completed_at ) {
+    if (
+        ! is_array( $evidence ) ||
+        2 !== ( $evidence['workflow_rules_version'] ?? null ) ||
+        true !== ( $evidence['all_complete'] ?? false ) ||
+        0 !== ( $evidence['pending_concession_count'] ?? null ) ||
+        false !== ( $evidence['manufacturing_reassessment_required'] ?? null ) ||
+        ! is_array( $records ) ||
+        array_keys( $records ) !== range( 1, 8 )
+    ) {
+        return md_calendar_question_evidence_error(
+            'All eight version 2 Pre Production Checks must be validly completed before Section 3 can be confirmed.'
+        );
+    }
+
+    if ( ! md_calendar_is_valid_evidence_timestamp( $completed_at ) ) {
+        return md_calendar_question_evidence_error(
+            'The formal Section 3 completion timestamp is invalid.'
+        );
+    }
+
+    foreach ( $records as $record ) {
+        if (
+            ! is_object( $record ) ||
+            ! isset( $record->completed_at ) ||
+            ! md_calendar_is_valid_evidence_timestamp( $record->completed_at ) ||
+            strcmp( $completed_at, $record->completed_at ) < 0
+        ) {
+            return md_calendar_question_evidence_error(
+                'The formal Section 3 completion predates a required question completion.'
+            );
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Execute formal Save in the transaction owned by the AJAX handler.
+ *
+ * The same row lock as the question and assignment writers serialises
+ * a final Save with a Materials Checker submission or controlled Undo.
+ * No external side effect or JSON response occurs in this function.
+ */
+function md_calendar_v2_execute_section_3_save( $shipment_id, $revision ) {
+    global $wpdb;
+
+    if (
+        ! md_calendar_is_valid_evidence_uint( $shipment_id, '2147483647' ) ||
+        ! md_calendar_is_valid_evidence_uint( $revision, '18446744073709551615', true )
+    ) {
+        return md_calendar_v2_mutation_error( 'Invalid Section 3 shipment or revision.', 400 );
+    }
+
+    $table = $wpdb->prefix . 'split_schedule_orders';
+    $workflow_table = $wpdb->prefix . 'md_calendar_shipment_workflow';
+
+    $shipment = $wpdb->get_row(
+        $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d FOR UPDATE", $shipment_id )
+    );
+
+    if ( ! empty( $wpdb->last_error ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to retrieve and lock the shipment.', 500 );
+    }
+    if ( ! $shipment ) {
+        return md_calendar_v2_mutation_error( 'The shipment could not be found.', 404 );
+    }
+
+    if ( ! md_calendar_is_assigned_operator( $shipment ) ) {
+        return md_calendar_v2_mutation_error( 'Only the assigned Operator can save Section 3.', 403 );
+    }
+    if (
+        ! md_calendar_has_valid_assigned_operator( $shipment ) ||
+        ! md_calendar_has_valid_assigned_machine( $shipment )
+    ) {
+        return md_calendar_v2_mutation_error( 'The shipment does not have valid Operator and Machine assignments.' );
+    }
+    if ( (string) $shipment->assignment_revision !== $revision ) {
+        return md_calendar_v2_mutation_error( 'The shipment assignment has changed. Please refresh the page.' );
+    }
+
+    $workflow = md_calendar_get_shipment_workflow( $shipment_id );
+    if ( is_wp_error( $workflow ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to retrieve the shipment workflow.', 500 );
+    }
+
+    // Only version 2, non-legacy Pending shipments with valid Section 2
+    // evidence may perform an ordinary final Section 3 Save.
+    $eligibility = md_calendar_validate_section_3_workflow_eligibility( $shipment, $workflow, true );
+    if ( is_wp_error( $eligibility ) ) {
+        return $eligibility;
+    }
+    if ( true !== $eligibility ) {
+        return md_calendar_v2_mutation_error( 'Unable to establish Section 3 workflow eligibility.', 500 );
+    }
+
+    $runtime = md_calendar_get_v2_pre_production_runtime( $shipment, $workflow );
+    if ( is_wp_error( $runtime ) ) {
+        return $runtime;
+    }
+
+    // Idempotence is allowed only after the complete saved evidence,
+    // including the formal completion chronology, has been verified.
+    if ( $runtime['locks']['section_3_complete'] ) {
+        return array(
+            'shipment_id' => $shipment_id,
+            'assignment_revision' => $revision,
+            'section_3_complete' => true,
+            'already_completed' => true,
+            'reload_required' => true,
+            'message' => 'Section 3 has already been successfully saved.',
+        );
+    }
+
+    if (
+        ! md_calendar_can_use_v2_permission_runtime( $shipment, $runtime ) ||
+        md_calendar_has_section_3_audit_fields( $workflow )
+    ) {
+        return md_calendar_v2_mutation_error( 'Existing or ineligible workflow evidence prevents Section 3 Save.' );
+    }
+
+    $actor = (string) get_current_user_id();
+    $now = current_time( 'mysql', true );
+
+    if (
+        ! md_calendar_is_valid_evidence_uint( $actor ) ||
+        $actor !== (string) $shipment->assigned_operator_id ||
+        ! md_calendar_is_valid_evidence_timestamp( $now ) ||
+        ! isset( $workflow->updated_at ) ||
+        ! md_calendar_is_valid_evidence_timestamp( $workflow->updated_at ) ||
+        strcmp( $now, $workflow->updated_at ) < 0 ||
+        strcmp( $now, $workflow->section_2_completed_at ) < 0
+    ) {
+        return md_calendar_v2_mutation_error( 'Unable to establish a valid Section 3 completion audit context.', 500 );
+    }
+
+    $validation = md_calendar_validate_v2_formal_completion_prerequisites(
+        $runtime['records'], $runtime['evidence'], $now
+    );
+
+    if ( is_wp_error( $validation ) ) {
+        return $validation;
+    }
+
+    // Only these five workflow fields may change. No answers,
+    // checker evidence, concessions, assignments, status or other
+    // order data are updated by a formal Save.
+    $completion = array(
+        'section_3_completed_by' => $actor,
+        'section_3_completed_at' => $now,
+        'section_3_machine_id' => (string) $shipment->assigned_machine_id,
+        'section_3_assignment_revision' => $revision,
+        'updated_at' => $now,
+    );
+
+    $updated = $wpdb->update(
+        $workflow_table, $completion,
+        array( 'shipment_id' => $shipment_id ),
+        array( '%s', '%s', '%s', '%s', '%s' ),
+        array( '%d' )
+    );
+
+    if ( 1 !== $updated ) {
+        return md_calendar_v2_mutation_error( 'Unable to save exactly one Section 3 workflow record.', 500 );
+    }
+
+    $saved = md_calendar_get_shipment_workflow( $shipment_id );
+    if ( is_wp_error( $saved ) || ! is_object( $saved ) ) {
+        return md_calendar_v2_mutation_error( 'Unable to retrieve the saved Section 3 workflow.', 500 );
+    }
+
+    // Verify all saved workflow fields, including untouched Section 2
+    // acceptance evidence and the rules version. Do not silently
+    // overwrite any unrelated workflow information.
+    $expected = array_merge( (array) $workflow, $completion );
+    $actual = (array) $saved;
+
+    if ( count( $expected ) !== count( $actual ) ) {
+        return md_calendar_v2_mutation_error( 'The saved workflow structure has changed unexpectedly.', 500 );
+    }
+
+    foreach ( $expected as $field => $value ) {
+        if (
+            ! array_key_exists( $field, $actual ) ||
+            (
+                null === $value || null === $actual[$field]
+                    ? $value !== $actual[$field]
+                    : ( ! is_scalar( $value ) || ! is_scalar( $actual[$field] ) ||
+                        (string) $value !== (string) $actual[$field] )
+            )
+        ) {
+            return md_calendar_v2_mutation_error( 'The saved workflow does not match the expected completion evidence.', 500 );
+        }
+    }
+
+    $verified = md_calendar_get_v2_pre_production_runtime( $shipment, $saved );
+    if ( is_wp_error( $verified ) || ! $verified['locks']['section_3_complete'] ) {
+        return md_calendar_v2_mutation_error( 'Unable to verify the complete saved Section 3 evidence.', 500 );
+    }
+
+    for ( $q = 1; $q <= 8; $q++ ) {
+        if ( ! md_calendar_question_permission_record_matches( $runtime['records'][$q], $verified['records'][$q] ) ) {
+            return md_calendar_v2_mutation_error( 'Question evidence changed unexpectedly during formal Save.', 500 );
+        }
+    }
+
+    return array(
+        'shipment_id' => $shipment_id,
+        'assignment_revision' => $revision,
+        'section_3_complete' => true,
+        'already_completed' => false,
+        'reload_required' => true,
+        'message' => 'Section 3 has been successfully saved.',
+    );
 }

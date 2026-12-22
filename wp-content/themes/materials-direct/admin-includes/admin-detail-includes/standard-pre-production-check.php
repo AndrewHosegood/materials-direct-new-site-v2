@@ -1,192 +1,58 @@
-
 <?php
-
 defined( 'ABSPATH' ) || exit;
-
-/*
- * Reusable standard Pre Production Check.
- *
- * Required variables inherited from the parent include:
- *
- * $standard_question
- * $row
- * $workflow
- * $section_2_complete
- */
-
+/* CR-01 / IMP-06 — authoritative versioned state from parent panel. */
 $sq_number = (int) $standard_question['number'];
 $sq_title = $standard_question['title'];
 $sq_advisory = $standard_question['advisory'];
-
 $sq_id = 'md-calendar-question-' . $sq_number;
-
 $sq_revision = (string) $row->assignment_revision;
+$sq_state = $cr01_states[$sq_number];
+$sq_permissions = $cr01_permissions[$sq_number];
+$sq_answer = $sq_state['answer'];
+$sq_answer_token = $sq_state['answer_token'];
+$sq_completed = $sq_state['completed'];
+$sq_approved = $sq_state['approved'];
+$sq_approval_method = $sq_state['approval_method'] ?? '';
+$sq_completion_method = $sq_state['completion_method'] ?? '';
 
-/*
- * Default question state.
- */
-$sq_answer = '';
-$sq_answer_token = '';
-$sq_completed = false;
-$sq_approved = false;
-
-$sq_approval_method = '';
-$sq_completion_method = '';
-
-$sq_can_answer = false;
-$sq_can_undo = false;
-$sq_can_approve = false;
-
+$sq_can_answer = $cr01_editable && ! empty( $sq_permissions['can_answer'] );
+$sq_can_approve = $cr01_editable && ! empty( $sq_permissions['can_approve'] );
+$sq_can_undo = $cr01_editable && ! empty( $sq_permissions['can_undo'] );
 $sq_error = false;
+$sq_scope = ( 1 === $sq_number ? 'stock' : 'manufacturing' );
 $sq_message = '';
-
-/*
- * Retrieve the saved question record for the
- * current shipment and assignment revision.
- */
-$sq_record = md_calendar_get_pre_production_check(
-    (int) $row->id,
-    $sq_revision,
-    $sq_number
-);
-
-/*
- * Validate the saved question state.
- */
-$sq_state = md_calendar_get_standard_check_state(
-    $sq_record
-);
-
-if ( is_wp_error( $sq_state ) ) {
-
-    $sq_error = true;
-
-    $sq_message = $sq_state->get_error_message();
-
-} else {
-
-    $sq_answer = $sq_state['answer'];
-
-    $sq_answer_token = $sq_state['answer_token'];
-
-    $sq_completed = $sq_state['completed'];
-
-    $sq_approved = $sq_state['approved'];
-
-    $sq_approval_method = $sq_state['approval_method'];
-
-    $sq_completion_method = $sq_state['completion_method'];
-
-    /*
-     * Retrieve the current user's permissions.
-     */
-    $sq_permissions =
-        md_calendar_get_standard_check_permissions(
-            $row,
-            $sq_record,
-            $sq_state
-        );
-
-        $sq_can_answer = $sq_permissions['can_answer'];
-
-        $sq_can_undo = $sq_permissions['can_undo'];
-
-        $sq_can_approve = $sq_permissions['can_approve'];
-
-    /*
-     * Determine whether Section 3 has already
-     * been completed for this assignment revision.
-     */
-    $sq_section_3_complete = (
-        is_object( $workflow ) &&
-        ! is_wp_error( $workflow ) &&
-        ! empty( $workflow->section_3_completed_at ) &&
-        null !== $workflow->section_3_assignment_revision &&
-        (string) $workflow->section_3_assignment_revision
-            === $sq_revision
-    );
-
-    /*
-    * Prevent editing if the required workflow
-    * conditions are not satisfied.
-    */
+if ( $sq_completed ) {
+    if ( 'internal_approval' === $sq_completion_method ) {
+        $sq_message = 'Internal Superadmin approval successfully recorded.';
+    } elseif ( 'customer_concession' === $sq_completion_method ) {
+        $sq_message = 'Question completed through customer concession authorisation in Question 7.';
+    } else {
+        $sq_message = 'Question successfully completed.';
+    }
+} elseif ( 'no' === $sq_answer ) {
+    $sq_message = 1 === $cr01_version
+        ? 'Earlier workflow — outstanding approval (read-only).'
+        : 'Awaiting internal approval or ' . $sq_scope . ' concession authorisation.';
     if (
-        ! $section_2_complete ||
-        $sq_section_3_complete
+        2 === $cr01_version &&
+        ! empty( $cr01_states[7]['pending_concessions'][$sq_scope] )
     ) {
-
-        $sq_can_answer = false;
-        $sq_can_undo = false;
-        $sq_can_approve = false;
+        $sq_message = 'A ' . $sq_scope . ' concession is pending. Resolve or withdraw it in Question 7 before internal approval.';
     }
-
-
-    /*
-    * Prepare the question status message.
-    *
-    * Distinguish positive completion,
-    * internal approval and customer
-    * concession authorisation.
-    */
-    if ( $sq_completed ) {
-
-        if ( 'internal_approval' === $sq_completion_method ) {
-
-            $sq_message =
-                'Internal Superadmin approval successfully recorded.';
-
-        } elseif ( 'customer_concession' === $sq_completion_method ) {
-
-            $sq_message =
-                'Question completed through customer concession authorisation in Question 7.';
-
-        } else {
-
-            $sq_message =
-                'Question successfully completed.';
-        }
-
-    } elseif ( 'no' === $sq_answer ) {
-
-        $sq_message =
-            'Awaiting internal approval or customer concession authorisation.';
-    }
-
 }
-
-/*
- * Fail closed if the saved question data is invalid.
- */
-if ( $sq_error ) {
-
-    $sq_can_answer = false;
-    $sq_can_undo = false;
-    $sq_can_approve = false;
-}
-
-/*
- * Prepare the visual state.
- */
 $sq_colour = $sq_completed ? 'green' : 'red';
+$sq_status_icon = $sq_completed ? 'fa-circle-check' : 'fa-circle-xmark';
+$sq_show_approval = ( 'no' === $sq_answer && 'customer_concession' !== $sq_approval_method );
 
-$sq_status_icon = $sq_completed
-    ? 'fa-circle-check'
-    : 'fa-circle-xmark';
-
-/*
- * Display the internal approval controls
- * for pending negative responses and
- * historically internally approved responses.
- *
- * Customer concession authorisation does
- * not constitute internal approval.
- */
-$sq_show_approval = (
-    ! $sq_error &&
-    'no' === $sq_answer &&
-    'customer_concession' !== $sq_approval_method
-);
-
+$sq_notification_warning = '';
+if ( 1 === $sq_number ) {
+    $sq_notification_status = $cr01_data[1]['notification_status'] ?? '';
+    if ( 'failed' === $sq_notification_status ) {
+        $sq_notification_warning = 'The stock shortage email could not be sent. Please contact a Calendar Superadmin.';
+    } elseif ( 'pending' === $sq_notification_status ) {
+        $sq_notification_warning = 'The stock shortage email notification outcome has not yet been confirmed.';
+    }
+}
 ?>
 
 <div
@@ -320,7 +186,7 @@ $sq_show_approval = (
             <p
                 id="<?php echo esc_attr( $sq_id . '-advisory' ); ?>"
                 class="md-calendar-shipments-admin-page__message-alert"
-                <?php if ( $sq_completed || $sq_error ) : ?>
+                <?php if ( $sq_completed || $sq_error || '' === $sq_advisory ) : ?>
                     style="display:none;"
                 <?php endif; ?>
             >
@@ -342,6 +208,9 @@ $sq_show_approval = (
             >
                 <?php echo esc_html( $sq_message ); ?>
             </p>
+            <?php if ( '' !== $sq_notification_warning ) : ?>
+                <p class="md-calendar-shipments-admin-page__message-alert" role="status"><?php echo esc_html( $sq_notification_warning ); ?></p>
+            <?php endif; ?>
 
         </div>
 

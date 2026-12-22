@@ -2454,8 +2454,12 @@ function add_custom_price_cart_item_data_secure($cart_item_data, $product_id) {
         $stock_quantity = $product->get_stock_quantity();
         $total_del_weight = $total_del_weight_calc;
     }
-
-    $final_shipping = calculate_shipping_cost($total_del_weight, $country);
+    
+    // Temp fix for shipping weight loss
+    error_log("weight fix");
+    error_log($total_del_weight + 1.5);
+    //$final_shipping = calculate_shipping_cost($total_del_weight, $country);
+    $final_shipping = calculate_shipping_cost(($total_del_weight + 1.5), $country);
 
     $sheets_required = $sheet_result['sheets_required'];
     $is_backorder_raw = $sheets_required > $stock_quantity;
@@ -3092,20 +3096,31 @@ function init_custom_shipping_method() {
                         error_log("Oversize Surcharge Parts is triggered:" . $oversize_surcharge_parts);
                         error_log('GET ITEM DATA 2');
                         error_log($shape_type);
-                        if (($width < 955 && $length >= 1000) || ($width >= 1000 || $length < 955 && $shape_type === 'square-rectangle')) {
+                        if (($width < 955 && $length >= 1000) || ($width >= 1000 || $length < 955 )) {
                             // && tab selected is square rectangle. ^ on line above after brackets
-                            error_log("Special case surcharge is triggered");
-                            error_log('GET ITEM DATA 3');
-                            error_log($shape_type);
-                            $oversize_surcharge = 0;
-                        } else {
-                            if ($width >= 1000 || $length >= 1000) {
+                            if($shape_type === 'square-rectangle'){
+                                error_log('GET ITEM DATA 3');
+                                error_log("Special case surcharge is triggered");
+                                error_log($shape_type);
+                                $oversize_surcharge = 0;
+                            } else {
+                                error_log('GET ITEM DATA 4');
                                 $oversize_surcharge += 30 * $final_shipment_count;
                                 error_log("Oversize Surcharge (1): " . $oversize_surcharge);
+                                error_log("Special case surcharge IS NOT triggered but Regular Surcharge is triggered");
+                                error_log($shape_type);
                             }
-                        }
+                        } 
+                        // else {
+                        //     if ($width >= 1000 || $length >= 1000) {
+                        //         error_log('GET ITEM DATA 4');
+                        //         $oversize_surcharge += 30 * $final_shipment_count;
+                        //         error_log("Oversize Surcharge (1): " . $oversize_surcharge);
+                        //     }
+                        // }
                     } else {
                         if ($width >= 1000 || $length >= 1000) {
+                            error_log('GET ITEM DATA 5');
                             $oversize_surcharge += 30 * $final_shipment_count;
                             error_log("Oversize Surcharge (2): " . $oversize_surcharge);
                         }

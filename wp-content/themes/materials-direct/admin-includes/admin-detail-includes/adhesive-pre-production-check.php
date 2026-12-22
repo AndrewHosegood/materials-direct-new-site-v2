@@ -1,209 +1,50 @@
-
 <?php
-
 defined( 'ABSPATH' ) || exit;
-
-/*
- * Section 3 - Question 5.
- * Adhesive checks.
- */
-
+/* CR-01 / IMP-06 — authoritative versioned state from parent panel. */
 $q5_revision = (string) $row->assignment_revision;
+$q5_state = $cr01_states[5];
+$q5_permissions = $cr01_permissions[5];
+$q5_answer = $q5_state['answer'];
+$q5_answer_token = $q5_state['answer_token'];
+$q5_completed = $q5_state['completed'];
+$q5_approved = $q5_state['approved'];
+$q5_approval_method = $q5_state['approval_method'] ?? '';
+$q5_completion_method = $q5_state['completion_method'] ?? '';
 
-$q5_record = md_calendar_get_pre_production_check(
-    (int) $row->id,
-    $q5_revision,
-    5
-);
-
-$q5_state = md_calendar_get_adhesive_check_state(
-    $q5_record
-);
-
-/*
- * Default question state.
- */
-$q5_answer = '';
-$q5_answer_token = '';
-
-$q5_adhesive_type = '';
-$q5_adhesive_matches = null;
-$q5_adhesive_side_identified = null;
-
-$q5_completed = false;
-$q5_approved = false;
-
-$q5_approval_method = '';
-$q5_completion_method = '';
-
-$q5_can_answer = false;
-$q5_can_undo = false;
-$q5_can_approve = false;
-
+$q5_can_answer = $cr01_editable && ! empty( $q5_permissions['can_answer'] );
+$q5_can_approve = $cr01_editable && ! empty( $q5_permissions['can_approve'] );
+$q5_can_undo = $cr01_editable && ! empty( $q5_permissions['can_undo'] );
 $q5_error = false;
+$q5_scope = ( 1 === 5 ? 'stock' : 'manufacturing' );
 $q5_message = '';
-
-/*
- * Validate the saved question state.
- */
-if ( is_wp_error( $q5_state ) ) {
-
-    $q5_error = true;
-
-    $q5_message = $q5_state->get_error_message();
-
-} else {
-
-    /*
-     * Retrieve the saved response.
-     */
-    $q5_answer = $q5_state['answer'];
-
-    $q5_answer_token = $q5_state['answer_token'];
-
-    $q5_adhesive_type = $q5_state['adhesive_type'];
-
-    $q5_adhesive_matches =
-        $q5_state['adhesive_matches'];
-
-    $q5_adhesive_side_identified =
-        $q5_state['adhesive_side_identified'];
-
-    $q5_completed = $q5_state['completed'];
-
-    $q5_approved = $q5_state['approved'];
-
-    $q5_approval_method = $q5_state['approval_method'];
-
-    $q5_completion_method = $q5_state['completion_method'];
-
-    /*
-     * Retrieve the current user's permissions.
-     */
-    $q5_permissions =
-        md_calendar_get_adhesive_check_permissions(
-            $row,
-            $q5_record
-        );
-
-    $q5_can_answer = $q5_permissions['can_answer'];
-
-    $q5_can_undo = $q5_permissions['can_undo'];
-
-    $q5_can_approve = $q5_permissions['can_approve'];
-
-    /*
-     * Check whether Section 3 is already complete
-     * for the current assignment revision.
-     */
-    $q5_section_3_complete = (
-        is_object( $workflow ) &&
-        ! is_wp_error( $workflow ) &&
-        ! empty( $workflow->section_3_completed_at ) &&
-        null !== $workflow->section_3_assignment_revision &&
-        (string) $workflow->section_3_assignment_revision ===
-            $q5_revision
-    );
-
-    /*
-    * Apply wider workflow restrictions.
-    */
+if ( $q5_completed ) {
+    if ( 'internal_approval' === $q5_completion_method ) {
+        $q5_message = 'Internal Superadmin approval successfully recorded.';
+    } elseif ( 'customer_concession' === $q5_completion_method ) {
+        $q5_message = 'Question completed through customer concession authorisation in Question 7.';
+    } else {
+        $q5_message = 'Question successfully completed.';
+    }
+} elseif ( 'no' === $q5_answer ) {
+    $q5_message = 1 === $cr01_version
+        ? 'Earlier workflow — outstanding approval (read-only).'
+        : 'Awaiting internal approval or ' . $q5_scope . ' concession authorisation.';
     if (
-        ! $section_2_complete ||
-        $q5_section_3_complete
+        2 === $cr01_version &&
+        ! empty( $cr01_states[7]['pending_concessions'][$q5_scope] )
     ) {
-
-        $q5_can_answer = false;
-        $q5_can_undo = false;
-        $q5_can_approve = false;
+        $q5_message = 'A ' . $q5_scope . ' concession is pending. Resolve or withdraw it in Question 7 before internal approval.';
     }
-
-
-    /*
-    * Determine the saved status message.
-    *
-    * Distinguish positive completion,
-    * internal approval and customer
-    * concession authorisation.
-    */
-    if ( $q5_completed ) {
-
-        if ( 'internal_approval' === $q5_completion_method ) {
-
-            $q5_message =
-                'Internal Superadmin approval successfully recorded.';
-
-        } elseif ( 'customer_concession' === $q5_completion_method ) {
-
-            $q5_message =
-                'Question completed through customer concession authorisation in Question 7.';
-
-        } else {
-
-            $q5_message =
-                'Question successfully completed.';
-        }
-
-    } elseif ( 'no' === $q5_answer ) {
-
-        $q5_message =
-            'Awaiting internal approval or customer concession authorisation.';
-    }
-
 }
+$q5_colour = $q5_completed ? 'green' : 'red';
+$q5_status_icon = $q5_completed ? 'fa-circle-check' : 'fa-circle-xmark';
+$q5_show_approval = ( 'no' === $q5_answer && 'customer_concession' !== $q5_approval_method );
 
-/*
- * Invalid saved states must remain locked.
- */
-if ( $q5_error ) {
-
-    $q5_can_answer = false;
-    $q5_can_undo = false;
-    $q5_can_approve = false;
-}
-
-/*
- * Determine supplementary question visibility.
- */
-$q5_show_matches = (
-    ! $q5_error &&
-    in_array(
-        $q5_adhesive_type,
-        array( 'a1', 'a2' ),
-        true
-    )
-);
-
-$q5_show_side = (
-    ! $q5_error &&
-    'a1' === $q5_adhesive_type
-);
-
-/*
- * Display internal approval controls for
- * pending negative responses and historically
- * internally approved responses.
- *
- * Customer concession authorisation does
- * not constitute internal approval.
- */
-$q5_show_approval = (
-    ! $q5_error &&
-    'no' === $q5_answer &&
-    'customer_concession' !== $q5_approval_method
-);
-
-/*
- * Determine question styling.
- */
-$q5_colour = $q5_completed
-    ? 'green'
-    : 'red';
-
-$q5_status_icon = $q5_completed
-    ? 'fa-circle-check'
-    : 'fa-circle-xmark';
-
+$q5_adhesive_type = $q5_state['adhesive_type'];
+$q5_adhesive_matches = $q5_state['adhesive_matches'];
+$q5_adhesive_side_identified = $q5_state['adhesive_side_identified'];
+$q5_show_matches = in_array( $q5_adhesive_type, array( 'a1', 'a2' ), true );
+$q5_show_side = 'a1' === $q5_adhesive_type;
 ?>
 
 <div

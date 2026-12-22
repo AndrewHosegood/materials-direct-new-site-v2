@@ -34,6 +34,7 @@ function shipment_details_content() {
             array(
                 'options' => array(
                     'min_range' => 1,
+                    'max_range' => 2147483647,
                 ),
             )
         )
@@ -113,13 +114,19 @@ function shipment_details_content() {
     );
 
     /*
-    * Calendar V2
-    * Task 3.8D - Establish Section 3 completion status.
-    */
+     * CR-01 / IMP-06. Keep saved evidence distinct from live permissions.
+     * Historical Made / Dispatch cannot enter ordinary pre-production.
+     */
+    $legacy_type = md_calendar_get_legacy_shipment_type( $row );
+    $show_section_3 = (
+        ! $workflow_error &&
+        0 === $legacy_type &&
+        md_calendar_has_section_2_completion_evidence( $row, $workflow )
+    );
+
     $section_3_complete = (
-        !$workflow_error &&
-        $section_2_complete &&
-        md_calendar_is_section_3_complete($row, $workflow)
+        $show_section_3 &&
+        md_calendar_is_section_3_complete( $row, $workflow )
     );
 
     ?>
@@ -153,7 +160,7 @@ function shipment_details_content() {
          *
          * Displayed only after valid Section 2 completion.
          */
-        if ( $section_2_complete ) {
+        if ( $show_section_3 ) {
 
             require_once(
                 'admin-detail-includes/pre-production-checks.php'

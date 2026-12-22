@@ -202,7 +202,7 @@
 
                                 <div class="md-calendar-shipments-admin-page__checks-content-col-input">
                                         <div class="md-calendar-shipments-admin-page__checks-content-col-66 flex md-calendar-shipments-admin-page__max-width">
-                                            <div class="md-calendar-shipments-admin-page__checks-content-col-50"><p>Is material thickness correct?</p></div>
+                                            <div class="md-calendar-shipments-admin-page__checks-content-col-50"><p>Off cuts used?</p></div>
                                             <div class="md-calendar-shipments-admin-page__checks-content-col-50 flex-center">
                                                 <input type="radio" id="yes" name="material_correct" value="Yes">
                                                 <label class="yes" for="yes">Yes</label>
@@ -318,7 +318,7 @@
 
                                 <div class="md-calendar-shipments-admin-page__checks-content-col-input">
                                         <div class="md-calendar-shipments-admin-page__checks-content-col-66 flex md-calendar-shipments-admin-page__max-width">
-                                            <div class="md-calendar-shipments-admin-page__checks-content-col-50"><p>Is material thickness correct?</p></div>
+                                            <div class="md-calendar-shipments-admin-page__checks-content-col-50"><p>Off cuts used?</p></div>
                                             <div class="md-calendar-shipments-admin-page__checks-content-col-50 flex-center">
                                                 <input type="radio" id="yes" name="material_correct" value="Yes">
                                                 <label class="yes" for="yes">Yes</label>

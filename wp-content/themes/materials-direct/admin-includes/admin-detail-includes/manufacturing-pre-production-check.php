@@ -1,346 +1,91 @@
-
 <?php
-/**
- * Calendar V2 — Question 7
- * Manufacturing check and concession management.
- */
-
 defined( 'ABSPATH' ) || exit;
-
-/*
- * Retrieve the current shipment revision.
- */
+/* CR-01 / IMP-06 — authoritative versioned state from parent panel. */
 $q7_shipment_id = (int) $row->id;
+$q7_revision = (string) $row->assignment_revision;
+$q7_state = $cr01_states[7];
+$q7_permissions = $cr01_permissions[7];
+$q7_answer = $q7_state['answer'];
+$q7_answer_token = $q7_state['answer_token'];
+$q7_completed = $q7_state['completed'];
+$q7_approved = $q7_state['approved'];
+$q7_approval_method = $q7_state['approval_method'] ?? '';
+$q7_completion_method = $q7_state['completion_method'] ?? '';
 
-$q7_revision =
-    (string) $row->assignment_revision;
-
-/*
- * Retrieve the saved Question 7 record.
- */
-$q7_record =
-    md_calendar_get_pre_production_check(
-        $q7_shipment_id,
-        $q7_revision,
-        7
-    );
-
-/*
- * Validate the saved manufacturing state.
- */
-$q7_state =
-    md_calendar_get_manufacturing_check_state(
-        $q7_record
-    );
-
-/*
- * Validate Questions 1-6.
- */
-$q7_dependencies =
-    md_calendar_get_manufacturing_dependencies(
-        $row
-    );
-
-/*
- * Default to a locked interface.
- */
-$q7_permissions = array(
-    'can_answer_yes'        => false,
-    'can_answer_no'         => false,
-    'can_add_concession'    => false,
-    'can_delete_concession' => false,
-    'can_complete_no'       => false,
-    'can_undo'              => false
+$q7_permissions = array_replace(
+    md_calendar_v2_denied_manufacturing_permissions(),
+    $cr01_editable ? $q7_permissions : array()
 );
-
-$q7_error = (
-    is_wp_error( $q7_record ) ||
-    is_wp_error( $q7_state ) ||
-    is_wp_error( $q7_dependencies ) ||
-    is_wp_error( $workflow )
-);
-
-/*
- * Default display state.
- */
-$q7_answer = '';
-$q7_answer_token = '';
-$q7_completed = false;
-$q7_approved = false;
-
-$q7_approval_method = '';
-$q7_completion_method = '';
-
-$q7_active_concessions = array();
-$q7_active_count = 0;
-$q7_all_dependencies_complete = false;
-$q7_all_dependencies_answered = false;
-$q7_stock_complete = false;
+$q7_error = false;
+$q7_active_count = $q7_state['active_concession_count'];
+$q7_concessions = 2 === $cr01_version
+    ? $q7_state['concessions']
+    : $q7_state['active_concessions'];
+$q7_show_concessions = ! empty( $q7_concessions );
+$q7_show_concession_fields = $q7_permissions['can_add_concession'];
+$q7_all_dependencies_complete = true;
+$q7_all_dependencies_answered = true;
+for ( $q7_dep = 2; $q7_dep <= 6; $q7_dep++ ) {
+    if ( ! $cr01_states[$q7_dep]['completed'] ) {
+        $q7_all_dependencies_complete = false;
+    }
+    if ( '' === $cr01_states[$q7_dep]['answer'] ) {
+        $q7_all_dependencies_answered = false;
+    }
+}
+$q7_stock_complete = $cr01_states[1]['completed'];
 $q7_negative_questions = array();
-$q7_notification_status = 'not_required';
+for ( $q7_dep = 2; $q7_dep <= 6; $q7_dep++ ) {
+    if ( 'no' === $cr01_states[$q7_dep]['answer'] ) {
+        $q7_negative_questions[] = $q7_dep;
+    }
+}
+$q7_notification_status = $cr01_data[7]['notification']['status'] ?? 'not_required';
 $q7_notification_warning = '';
-
-/*
- * Establish the saved display state.
- */
-if ( ! $q7_error ) {
-
-    $q7_answer =
-        $q7_state['answer'];
-
-    $q7_answer_token =
-        $q7_state['answer_token'];
-
-    $q7_completed =
-        $q7_state['completed'];
-
-    $q7_approved =
-        $q7_state['approved'];
-
-    $q7_approval_method =
-    $q7_state['approval_method'];
-
-    $q7_completion_method =
-    $q7_state['completion_method'];    
-
-    $q7_active_concessions =
-        $q7_state['active_concessions'];
-
-    $q7_active_count =
-        $q7_state['active_concession_count'];
-
-
-    $q7_all_dependencies_complete =
-    $q7_dependencies['all_complete'];
-
-    $q7_all_dependencies_answered =
-        $q7_dependencies['all_answered'];
-
-    $q7_stock_complete =
-        $q7_dependencies['stock_complete'];
-
-    $q7_negative_questions =
-        $q7_dependencies['negative_questions'];
-
-
-    /*
-    * A saved manufacturing response must remain
-    * consistent with its revised dependencies.
-    *
-    * A pending negative response requires all
-    * Questions 1-6 to have been answered, but
-    * does not require all approvals to be complete.
-    *
-    * A completed manufacturing response requires
-    * all Questions 1-6 to be complete.
-    */
-    if (
-        (
-            '' !== $q7_answer &&
-            ! $q7_all_dependencies_answered
-        ) ||
-        (
-            $q7_completed &&
-            ! $q7_all_dependencies_complete
-        ) ||
-        (
-            'yes' === $q7_answer &&
-            ! $q7_dependencies['yes_allowed']
-        )
-    ) {
-        $q7_error = true;
-    }
-
-
-    /*
-     * Retrieve the saved notification status.
-     */
-    $q7_data =
-        md_calendar_get_pre_production_answer_data(
-            $q7_record
-        );
-
-    if ( is_wp_error( $q7_data ) ) {
-
-        $q7_error = true;
-
-    } elseif (
-        isset(
-            $q7_data['notification']['status']
-        )
-    ) {
-
-        $q7_notification_status =
-            $q7_data['notification']['status'];
-    }
-}
-
-/*
- * Establish whether Section 3 has already
- * been saved for this assignment revision.
- */
-$q7_section_3_complete = (
-    is_object( $workflow ) &&
-    ! is_wp_error( $workflow ) &&
-    ! empty(
-        $workflow->section_3_completed_at
-    ) &&
-    isset(
-        $workflow->section_3_assignment_revision
-    ) &&
-    (string) $workflow->section_3_assignment_revision ===
-        $q7_revision
-);
-
-/*
- * Calculate the current user's permissions.
- */
-if (
-    ! $q7_error &&
-    $section_2_complete &&
-    ! $q7_section_3_complete
-) {
-
-    $q7_permissions =
-        md_calendar_get_manufacturing_check_permissions(
-            $row,
-            $q7_record
-        );
-}
-
-/*
- * Fail closed if an inconsistent saved
- * state has been detected.
- */
-if ( $q7_error ) {
-
-    $q7_completed = false;
-    $q7_approved = false;
-
-    $q7_approval_method = '';
-    $q7_completion_method = '';
-
-    $q7_active_concessions = array();
-    $q7_active_count = 0;
-}
-
-/*
- * Establish persistent notification warnings.
- */
 if ( 'pending' === $q7_notification_status ) {
-
-    $q7_notification_warning =
-        'The automatic concession email outcome has not been confirmed. Please contact a Superadmin.';
-
+    $q7_notification_warning = 'The concession notification email outcome has not yet been confirmed.';
 } elseif ( 'failed' === $q7_notification_status ) {
-
-    $q7_notification_warning =
-        'The automatic concession email could not be sent. Please contact a Superadmin.';
+    $q7_notification_warning = 'The concession notification email could not be sent. Please contact a Calendar Superadmin.';
 }
-
-/*
- * Establish the advisory message.
- */
 $q7_message = '';
-
-if ( $q7_error ) {
-
-    $q7_message =
-        'The saved manufacturing information could not be validated. Please contact a Superadmin.';
-    
-} elseif ( $q7_completed ) {
-
-    if ( 'automatic_internal' === $q7_completion_method ) {
-
-        $q7_message =
-            'Manufacturing check automatically completed following internal Superadmin approval.';
-
-    } elseif ( 'customer_concession' === $q7_completion_method ) {
-
-        $q7_message =
-            'Manufacturing check successfully completed through customer concession authorisation.';
-
-    } else {
-
-        $q7_message =
-            'Manufacturing check successfully completed.';
+if ( $q7_completed ) {
+    switch ( $q7_completion_method ) {
+        case 'automatic_internal':
+            $q7_message = 1 === $cr01_version
+                ? 'Manufacturing check automatically completed following internal Superadmin approval.'
+                : 'Question 7 automatically completed following internal manufacturing approval.';
+            if ( '' === $q7_answer ) {
+                $q7_message .= ' No Operator answer was recorded.';
+            }
+            break;
+        case 'mixed_authorisation':
+            $q7_message = 'Question 7 automatically completed through mixed authorisation: stock concession and internal manufacturing approval.';
+            break;
+        case 'customer_concession':
+            $q7_message = 'Question 7 completed through customer concession authorisation.';
+            break;
+        default:
+            $q7_message = 'Question 7 successfully completed.';
     }
-
-} elseif ( ! $q7_all_dependencies_answered ) {   
-
-    $q7_message = 'Questions 1-6 must be answered before this question can be answered.';
-
+} elseif ( 1 === $cr01_version ) {
+    $q7_message = 'Earlier workflow — read-only.';
+} elseif ( $q7_state['manufacturing_reassessment_required'] ) {
+    $q7_message = 'Manufacturing reassessment required. The existing stock concession authorisation remains protected. Re-answer any outstanding manufacturing questions, then confirm Question 7 again.';
+} elseif ( ! $q7_all_dependencies_answered ) {
+    $q7_message = 'Questions 2-6 must be answered before Question 7 can be answered.';
 } elseif ( 'no' === $q7_answer ) {
-
-
-    if ( $q7_permissions['can_add_concession'] ) {
-
-        if ( ! $q7_stock_complete ) {
-
-            $q7_message =
-                'Question 1 must be completed independently before customer concession authorisation can be submitted.';
-
-        } elseif ( 0 === $q7_active_count ) {
-
-            $q7_message =
-                'At least one active concession is required before customer concession authorisation can be submitted.';
-        }
-
-    } else {
-
-        $q7_message =
-            'Awaiting Superadmin concession authorisation or internal approval.';
+    $q7_message = 'Awaiting resolution of the outstanding approval or concession requirements.';
+    if ( ! $q7_stock_complete ) {
+        $q7_message .= ' Resolve stock approval independently; manufacturing concessions cannot be authorised until stock is resolved.';
     }
-
-} elseif (
-    '' === $q7_answer &&
-    ! empty( $q7_negative_questions )
-) {
-
-    $q7_message =
-        'Yes is unavailable because a negative response was recorded in Question(s): ' .
-        implode(
-            ', ',
-            $q7_negative_questions
-        ) . '.';
-
-} elseif (
-    '' === $q7_answer &&
-    ! $q7_stock_complete
-) {
-
-    $q7_message =
-        'Question 1 stock shortage approval remains outstanding.';
+    if ( $q7_state['pending_concession_count'] > 0 ) {
+        $q7_message .= ' Pending concessions must be authorised or withdrawn before automatic completion.';
+    }
+} elseif ( ! empty( $q7_negative_questions ) ) {
+    $q7_message = 'A manufacturing issue exists in Question(s) ' . implode( ', ', $q7_negative_questions ) . '. Internal approval or manufacturing concession authorisation may be required.';
 }
-
-
-/*
- * Establish interface visibility.
- */
-$q7_show_concession_fields = (
-    ! $q7_error &&
-    'no' === $q7_answer &&
-    ! $q7_completed &&
-    $q7_permissions['can_add_concession']
-);
-
-$q7_show_concessions = (
-    ! $q7_error &&
-    'no' === $q7_answer &&
-    $q7_active_count > 0
-);
-
-/*
- * Establish status classes.
- */
-$q7_colour = $q7_completed
-    ? 'green'
-    : 'red';
-
-$q7_status_icon = $q7_completed
-    ? 'fa-circle-check'
-    : 'fa-circle-xmark';
-
+$q7_colour = $q7_completed ? 'green' : 'red';
+$q7_status_icon = $q7_completed ? 'fa-circle-check' : 'fa-circle-xmark';
 ?>
 
 <div
@@ -363,6 +108,10 @@ $q7_status_icon = $q7_completed
 
     data-can-answer-yes="<?php echo $q7_permissions['can_answer_yes'] ? '1' : '0'; ?>"
     data-can-answer-no="<?php echo $q7_permissions['can_answer_no'] ? '1' : '0'; ?>"
+    data-can-add-stock-concession="<?php echo $q7_permissions['can_add_stock_concession'] ? '1' : '0'; ?>"
+    data-can-add-manufacturing-concession="<?php echo $q7_permissions['can_add_manufacturing_concession'] ? '1' : '0'; ?>"
+    data-can-authorise-stock-concession="<?php echo $q7_permissions['can_authorise_stock_concession'] ? '1' : '0'; ?>"
+    data-can-authorise-manufacturing-concession="<?php echo $q7_permissions['can_authorise_manufacturing_concession'] ? '1' : '0'; ?>"
     data-can-add-concession="<?php echo $q7_permissions['can_add_concession'] ? '1' : '0'; ?>"
     data-can-delete-concession="<?php echo $q7_permissions['can_delete_concession'] ? '1' : '0'; ?>"
     
@@ -415,7 +164,7 @@ $q7_status_icon = $q7_completed
                         name="md_calendar_question_7"
                         value="yes"
                         <?php checked( $q7_answer, 'yes' ); ?>
-                        <?php disabled( true ); ?>
+                        <?php disabled( ! $q7_permissions['can_answer_yes'] ); ?>
                     >
 
                     <label
@@ -431,7 +180,7 @@ $q7_status_icon = $q7_completed
                         name="md_calendar_question_7"
                         value="no"
                         <?php checked( $q7_answer, 'no' ); ?>
-                        <?php disabled( true ); ?>
+                        <?php disabled( ! $q7_permissions['can_answer_no'] ); ?>
                     >
 
                     <label
@@ -457,6 +206,19 @@ $q7_status_icon = $q7_completed
             <?php endif; ?>
         >
 
+            <div class="md-calendar-shipments-admin-page__checks-content-col-100">
+                <label for="md-calendar-question-7-scope" class="md-calendar-shipments-admin-page__label-fw">Concession scope:</label>
+                <select id="md-calendar-question-7-scope" style="margin-bottom: 0.7rem;" class="md-calendar-shipments-admin-page__select" <?php disabled( ! $q7_show_concession_fields ); ?>>
+                    <option value="">Select scope</option>
+                    <?php if ( $q7_permissions['can_add_stock_concession'] ) : ?>
+                        <option value="stock">Stock — Question 1</option>
+                    <?php endif; ?>
+                    <?php if ( $q7_permissions['can_add_manufacturing_concession'] ) : ?>
+                        <option value="manufacturing">Manufacturing — Questions 2-6</option>
+                    <?php endif; ?>
+                </select>
+            </div>
+
             <!-- Reason for concession -->
 
             <div class="md-calendar-shipments-admin-page__checks-content-col-33 flex-wrap">
@@ -474,7 +236,7 @@ $q7_status_icon = $q7_completed
                     id="md-calendar-question-7-reason"
                     class="md-calendar-shipments-admin-page__checks-content-textarea"
                     maxlength="2000"
-                    disabled
+                    <?php disabled( ! $q7_show_concession_fields ); ?>
                 ></textarea>
 
             </div>
@@ -500,7 +262,7 @@ $q7_status_icon = $q7_completed
                     placeholder="Concession Number From Customer"
                     maxlength="100"
                     value=""
-                    disabled
+                    <?php disabled( ! $q7_show_concession_fields ); ?>
                 >
 
             </div>
@@ -526,7 +288,7 @@ $q7_status_icon = $q7_completed
                     placeholder="Email From Customer"
                     maxlength="254"
                     value=""
-                    disabled
+                    <?php disabled( ! $q7_show_concession_fields ); ?>
                 >
 
                 <button
@@ -552,13 +314,24 @@ $q7_status_icon = $q7_completed
             <?php endif; ?>
         >
 
-            <?php foreach ( $q7_active_concessions as $q7_concession ) : ?>
+            <?php foreach ( $q7_concessions as $q7_concession ) : ?>
 
                 <p
                     class="md-calendar-shipments-admin-page__message-submitted mt-1"
                     data-concession-id="<?php echo esc_attr( $q7_concession['concession_id'] ); ?>"
                 >
 
+                    <?php if ( 2 === $cr01_version ) : ?>
+                        <strong><?php echo esc_html( ucfirst( $q7_concession['scope'] ) ); ?> concession — <?php echo esc_html( ucfirst( $q7_concession['lifecycle'] ) ); ?></strong>
+                        <?php if ( 'authorised' === $q7_concession['lifecycle'] ) : ?>
+                            (Authorised <?php echo esc_html( $q7_concession['authorised_at'] ); ?> UTC; user ID <?php echo esc_html( $q7_concession['authorised_by'] ); ?>)
+                        <?php elseif ( 'withdrawn' === $q7_concession['lifecycle'] ) : ?>
+                            (Withdrawn <?php echo esc_html( $q7_concession['deleted_at'] ); ?> UTC)
+                        <?php endif; ?>
+                    <?php else : ?>
+                        <strong>Earlier concession (scope not recorded)</strong>
+                    <?php endif; ?>
+                    <br>
                     <strong>Reason for concession:</strong>
 
                     <?php echo nl2br( esc_html( $q7_concession['reason'] ) ); ?>
@@ -571,22 +344,22 @@ $q7_status_icon = $q7_completed
 
                     <?php echo esc_html( $q7_concession['authoriser_email'] ); ?>
 
-                    <?php if ( $q7_permissions['can_delete_concession'] ) : ?>
+                    <?php if ( 2 === $cr01_version && in_array( $q7_concession['concession_id'], $q7_permissions['withdrawable_concession_ids'], true ) ) : ?>
 
                         <button
                             type="button"
                             class="md-calendar-question-7-delete"
                             data-concession-id="<?php echo esc_attr( $q7_concession['concession_id'] ); ?>"
-                            aria-label="Delete concession"
-                            title="Delete concession"
+                            data-scope="<?php echo esc_attr( $q7_concession['scope'] ); ?>"
+                            aria-label="Withdraw pending concession"
+                            title="Withdraw pending concession"
                             style="background:none; border:0; padding:0;"
-                            disabled
                         >
 
                             <i
-                                class="fa-solid fa-trash md-calendar-shipments-admin-page__message-submitted-icon"
+                                class="fa-solid fa-rotate-left md-calendar-shipments-admin-page__message-submitted-icon"
                                 aria-hidden="true"
-                            ></i>
+                            ></i> Withdraw
 
                         </button>
 
@@ -597,6 +370,18 @@ $q7_status_icon = $q7_completed
             <?php endforeach; ?>
 
         </div>
+
+        <!-- Explicit scope-specific authorisation, never a generic approval. -->
+        <?php foreach ( array( 'stock', 'manufacturing' ) as $q7_scope ) : ?>
+            <?php if ( $q7_permissions['can_authorise_' . $q7_scope . '_concession'] ) : ?>
+                <div class="md-calendar-shipments-admin-page__checks-content-col-100">
+                    <button type="button" style="margin-top: 0.2rem;" class="md-calendar-shipments-admin-page__btn md-calendar-question-7-authorise"
+                        data-scope="<?php echo esc_attr( $q7_scope ); ?>">
+                        Authorise <?php echo esc_html( ucfirst( $q7_scope ) ); ?> Concessions
+                    </button>
+                </div>
+            <?php endif; ?>
+        <?php endforeach; ?>
 
         <!-- Advisory message -->
 
@@ -618,6 +403,27 @@ $q7_status_icon = $q7_completed
         </p>
 
         </div>
+
+        <?php if ( 2 === $cr01_version && ! empty( $q7_state['automatic_completion_audit'] ) ) : ?>
+            <?php $q7_event = $q7_state['automatic_completion_audit']; ?>
+            <div class="md-calendar-shipments-admin-page__checks-content-col-100 flex-wrap">
+                <p class="md-calendar-shipments-admin-page__message-submitted">
+                    <strong>Automatic completion event:</strong>
+                    <?php echo esc_html( $q7_event['triggered_at'] ); ?> UTC,
+                    triggered by user ID <?php echo esc_html( $q7_event['triggered_by'] ); ?>
+                    (Question <?php echo esc_html( $q7_event['trigger_question_no'] ); ?>,
+                    <?php echo esc_html( str_replace( '_', ' ', $q7_event['trigger_operation'] ) ); ?>).
+                    <br>
+                    <strong>Inherited approval evidence:</strong>
+                    Question <?php echo esc_html( $q7_event['inherited_question_no'] ); ?>.
+                    <?php foreach ( $q7_event['qualifying_approvals'] as $q7_approval ) : ?>
+                        <br>Question <?php echo esc_html( $q7_approval['question_no'] ); ?>:
+                        approved by user ID <?php echo esc_html( $q7_approval['approved_by'] ); ?>,
+                        <?php echo esc_html( $q7_approval['approved_at'] ); ?> UTC.
+                    <?php endforeach; ?>
+                </p>
+            </div>
+        <?php endif; ?>
 
         <!-- Persistent notification warning -->
 

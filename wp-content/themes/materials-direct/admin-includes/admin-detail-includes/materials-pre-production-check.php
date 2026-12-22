@@ -1,329 +1,64 @@
 <?php
-/*
- * Section 3 - Question 8.
- * Materials Checker confirmation.
- */
+defined( 'ABSPATH' ) || exit;
+/* CR-01 / IMP-06 — authoritative versioned state from parent panel. */
+$q8_assignment_revision = (string) $row->assignment_revision;
+$q8_state = $cr01_states[8];
+$q8_permissions = $cr01_permissions[8];
+$q8_answer = $q8_state['answer'];
+$q8_answer_token = $q8_state['answer_token'];
+$q8_completed = $q8_state['completed'];
+$q8_approved = $q8_state['approved'];
+$q8_approval_method = $q8_state['approval_method'] ?? '';
+$q8_completion_method = $q8_state['completion_method'] ?? '';
 
-if ( ! defined( 'ABSPATH' ) ) {
-    exit;
-}
-
-/*
- * Retrieve the current assignment revision.
- */
-$q8_assignment_revision =
-    (string) $row->assignment_revision;
-
-/*
- * Retrieve the saved Question 8 record.
- */
-$q8_record = md_calendar_get_pre_production_check(
-    (int) $row->id,
-    $q8_assignment_revision,
-    8
-);
-
-$q8_state = md_calendar_get_materials_check_state(
-    $q8_record
-);
-
-/*
- * Default question state.
- */
 $q8_error = '';
-
-$q8_answer = '';
-
-$q8_answer_token = '';
-
-$q8_completed = false;
-
-$q8_approved = false;
-
-$q8_can_submit = false;
-
-$q8_can_undo = false;
-
-$q8_checker_name = '';
-
-$q8_checker_email = '';
-
-$q8_checker_user_id = '';
-
+$q8_can_submit = $cr01_editable && ! empty( $q8_permissions['can_submit'] );
+$q8_can_undo = $cr01_editable && ! empty( $q8_permissions['can_undo'] );
+$q8_checker_name = $q8_state['checker_name'];
+$q8_checker_email = $q8_state['checker_email'];
+$q8_checker_user_id = (string) $q8_state['checker_user_id'];
 $q8_current_user_id = '';
-
 $q8_current_user_name = '';
-
 $q8_current_user_email = '';
-
+$q8_dependencies_complete = true;
+for ( $q8_dependency = 1; $q8_dependency <= 7; $q8_dependency++ ) {
+    if ( ! $cr01_states[$q8_dependency]['completed'] ) {
+        $q8_dependencies_complete = false;
+    }
+}
+if ( 2 === $cr01_version && (
+    $cr01_states[7]['manufacturing_reassessment_required'] ||
+    0 !== $cr01_states[7]['pending_concession_count']
+) ) {
+    $q8_dependencies_complete = false;
+}
+if ( $q8_can_submit ) {
+    $q8_current_user = wp_get_current_user();
+    $q8_current_user_id = (string) $q8_current_user->ID;
+    $q8_current_user_name = sanitize_text_field( md_calendar_superadmin_get_name( $q8_current_user ) );
+    $q8_current_user_email = $q8_current_user->user_email;
+    if ( ! $q8_current_user->exists() || '' === trim( $q8_current_user_name ) || ! is_email( $q8_current_user_email ) ) {
+        $q8_error = 'Your Materials Checker name or email address is invalid.';
+        $q8_can_submit = false;
+    }
+}
 $q8_message = '';
-
-$q8_dependencies_complete = false;
-
-$q8_section_3_complete = false;
-
-/*
- * Validate the saved question state.
- */
-if ( is_wp_error( $q8_state ) ) {
-
-    $q8_error = $q8_state->get_error_message();
-
-} else {
-
-    /*
-     * Retrieve the saved Materials Checker
-     * confirmation and historical identity.
-     */
-    $q8_answer = $q8_state['answer'];
-
-    $q8_answer_token = $q8_state['answer_token'];
-
-    $q8_completed = $q8_state['completed'];
-
-    $q8_approved = $q8_state['approved'];
-
-    $q8_checker_name = $q8_state['checker_name'];
-
-    $q8_checker_email = $q8_state['checker_email'];
-
-    $q8_checker_user_id =
-        (string) $q8_state['checker_user_id'];
-
-    /*
-     * Retrieve shared authorisation locks.
-     */
-    $q8_locks =
-        md_calendar_get_pre_production_lock_state(
-            $row
-        );
-
-    if ( is_wp_error( $q8_locks ) ) {
-
-        $q8_error = $q8_locks->get_error_message();
-
-    } else {
-
-        $q8_section_3_complete =
-            $q8_locks['section_3_complete'];
-
-    }
-
-    /*
-     * Retrieve the current assessment state.
-     */
-    if ( '' === $q8_error ) {
-
-        $q8_assessment =
-            md_calendar_get_pre_production_assessment_state(
-                $row
-            );
-
-        if ( is_wp_error( $q8_assessment ) ) {
-
-            $q8_error =
-                $q8_assessment->get_error_message();
-
-        } else {
-
-            /*
-             * Questions 1-6 must all be complete,
-             * including the stock availability check.
-             */
-            $q8_assessment_complete = (
-                $q8_assessment['all_answered'] &&
-                $q8_assessment['all_complete'] &&
-                $q8_assessment['stock_complete']
-            );
-
-            /*
-             * Retrieve Question 7.
-             */
-            $q8_manufacturing_record =
-                md_calendar_get_pre_production_check(
-                    (int) $row->id,
-                    $q8_assignment_revision,
-                    7
-                );
-
-            $q8_manufacturing_state =
-                md_calendar_get_manufacturing_check_state(
-                    $q8_manufacturing_record
-                );
-
-            if (
-                is_wp_error(
-                    $q8_manufacturing_state
-                )
-            ) {
-
-                $q8_error =
-                    $q8_manufacturing_state
-                        ->get_error_message();
-
-            } else {
-
-                $q8_dependencies_complete = (
-                    $q8_assessment_complete &&
-                    $q8_manufacturing_state['completed']
-                );
-
-            }
-
-        }
-
-    }
-
-    /*
-     * A completed Question 8 must not exist
-     * alongside incomplete prerequisite questions.
-     */
-    if (
-        '' === $q8_error &&
-        $q8_completed &&
-        ! $q8_dependencies_complete
-    ) {
-
-        $q8_error =
-            'The Materials Checker confirmation is inconsistent with the current pre-production assessment. Please contact a Calendar Superadmin.';
-
-    }
-
-    /*
-     * Retrieve current user permissions.
-     */
-    if ( '' === $q8_error ) {
-
-        $q8_permissions =
-            md_calendar_get_materials_check_permissions(
-                $row,
-                $q8_record
-            );
-
-        $q8_can_submit =
-            $q8_permissions['can_submit'];
-
-        $q8_can_undo =
-            $q8_permissions['can_undo'];
-
-    }
-
-    /*
-     * Retrieve the authenticated user's identity.
-     *
-     * Only the current eligible Materials Checker
-     * can appear in the selection field.
-     */
-    if (
-        '' === $q8_error &&
-        $q8_can_submit
-    ) {
-
-        $q8_current_user = wp_get_current_user();
-
-        $q8_current_user_id =
-            (string) $q8_current_user->ID;
-
-        $q8_current_user_name =
-            sanitize_text_field(
-                md_calendar_superadmin_get_name(
-                    $q8_current_user
-                )
-            );
-
-        $q8_current_user_email =
-            $q8_current_user->user_email;
-
-        if (
-            ! $q8_current_user->exists() ||
-            '' === trim( $q8_current_user_name ) ||
-            ! is_email( $q8_current_user_email )
-        ) {
-
-            $q8_error =
-                'Your Materials Checker name or email address is invalid.';
-
-        }
-
-    }
-
-}
-
-/*
- * Fail closed if an error has occurred,
- * Section 2 is incomplete, or Section 3
- * has already been completed.
- */
-if (
-    '' !== $q8_error ||
-    ! $section_2_complete ||
-    $q8_section_3_complete
-) {
-
-    $q8_can_submit = false;
-
-    $q8_can_undo = false;
-
-}
-
-/*
- * Determine the persistent question message.
- */
 if ( '' !== $q8_error ) {
-
     $q8_message = $q8_error;
-
 } elseif ( $q8_completed ) {
-
-    $q8_message =
-        'Materials Checker confirmation successfully recorded.';
-
-} elseif ( $q8_section_3_complete ) {
-
-    $q8_message =
-        'Section 3 has already been completed.';
-
-} elseif ( ! $section_2_complete ) {
-
-    $q8_message =
-        'Section 2 must be completed before the Materials Checker confirmation can be submitted.';
-
+    $q8_message = 'Materials Checker confirmation successfully recorded.';
+} elseif ( ! $cr01_editable ) {
+    $q8_message = 'Read-only.';
 } elseif ( ! $q8_dependencies_complete ) {
-
-    $q8_message =
-        'Questions 1-7 must be completed before the Materials Checker confirmation can be submitted.';
-
-} elseif (
-    (string) get_current_user_id() ===
-    (string) $row->assigned_operator_id
-) {
-
-    $q8_message =
-        'The assigned Operator cannot act as the Materials Checker. Another eligible user must complete this check.';
-
+    $q8_message = 'Questions 1-7 must be validly completed before Materials Checker confirmation.';
+} elseif ( (string) get_current_user_id() === (string) $row->assigned_operator_id ) {
+    $q8_message = 'The assigned Operator cannot act as the Materials Checker. Another eligible user must complete this check.';
 } elseif ( ! $q8_can_submit ) {
-
-    $q8_message =
-        'You are not eligible to act as the Materials Checker for this shipment.';
-
+    $q8_message = 'You are not eligible to act as the Materials Checker for this shipment.';
 }
-
-/*
- * Determine question colour and status icon.
- */
-$q8_display_completed = (
-    $q8_completed &&
-    '' === $q8_error
-);
-
-$q8_colour = $q8_display_completed
-    ? 'green'
-    : 'red';
-
-$q8_status_icon = $q8_display_completed
-    ? 'fa-circle-check'
-    : 'fa-circle-xmark';
-
+$q8_display_completed = $q8_completed && '' === $q8_error;
+$q8_colour = $q8_display_completed ? 'green' : 'red';
+$q8_status_icon = $q8_display_completed ? 'fa-circle-check' : 'fa-circle-xmark';
 ?>
 
 <div

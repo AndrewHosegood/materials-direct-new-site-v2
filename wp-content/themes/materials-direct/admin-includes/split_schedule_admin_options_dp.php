@@ -194,7 +194,8 @@ function view_options_content() {
 
                         <button type="button"
                                 id="md-calendar-machine-add"
-                                class="md-calendar-shipments-admin-page__btn">
+                                class="md-calendar-shipments-admin-page__btn"
+                                style="width: auto;">
                             Add
                         </button>
 
@@ -303,7 +304,7 @@ function view_options_content() {
                                                         <i class="fa-solid fa-circle-info"></i>
 
                                                     <?php endif; ?>
-                                                    
+
                                                 <?php echo esc_html( $service_status['message'] ); ?>
                                             </span>
                                         </td>

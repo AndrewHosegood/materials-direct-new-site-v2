@@ -84,6 +84,7 @@ function view_superadmin_content() {
                             type="button"
                             id="md-calendar-superadmin-add"
                             class="md-calendar-shipments-admin-page__btn"
+                            style="width: auto;"
                             disabled
                         >
                             Add
